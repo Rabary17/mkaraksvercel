@@ -56,7 +56,15 @@ export default function ConfidentialitePage() {
       <Section title="Cookies">
         <p>
           Un seul cookie technique, nécessaire à la connexion (session de 7 jours). Tes préférences d’affichage sont gardées dans le stockage local de ton
-          navigateur. Aucun cookie publicitaire.
+          navigateur. Aucun cookie publicitaire. Les cookies de mesure d’audience ne sont déposés que si tu les acceptes (voir ci-dessous).
+        </p>
+      </Section>
+
+      <Section title="Mesure d’audience" id="audience">
+        <p>
+          Si tu l’acceptes, nous utilisons Google Analytics pour compter les visites et savoir quelles chansons sont les plus
+          chantées : pages vues, boutons utilisés et numéro de la chanson concernée. Rien n’est envoyé à Google tant que tu n’as pas
+          accepté, et tu peux changer d’avis à tout moment dans les Réglages.
         </p>
       </Section>
 

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Notice, PageTitle, Spinner, api, fmtDate, useApi } from "@/components/admin/ui";
 import { MediaSlot } from "@/components/admin/MediaSlot";
+import { FacebookPanel } from "@/components/admin/FacebookPanel";
 import type { MediaKind } from "@/lib/types";
 import { cleanLyrics } from "@/lib/lyrics-clean";
 
@@ -23,12 +24,13 @@ export interface AdminSong {
   jouable: boolean;
   createdAt: number;
   modifiedAt: number;
+  social?: { facebook?: { postId?: string; url?: string; at: number; error?: string } };
 }
 
 export default function EditSong() {
-  const { id } = useParams<{ id: string }>();
+  const id = useParams<{ id: string }>()?.id ?? "";
   const router = useRouter();
-  const { data, error, setData } = useApi<{ song: AdminSong }>(`/api/admin/songs/${id}`);
+  const { data, error, setData, reload } = useApi<{ song: AdminSong }>(`/api/admin/songs/${id}`);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const song = data?.song;
@@ -94,6 +96,8 @@ export default function EditSong() {
           <MediaSlot songId={song.id} kind="chord" label="Accords (chord.json)" accept=".json,application/json" current={song.chord} onDone={(s) => setData({ song: s as AdminSong })} onDetach={() => detach("chord")} />
         </div>
       </section>
+
+      <FacebookPanel songId={song.id} published={Boolean(song.audio && song.lyrics)} status={song.social?.facebook} onPosted={reload} />
 
       <form key={song.modifiedAt} onSubmit={save} className="card space-y-5 p-6">
         <h2 className="h-section">Fiche</h2>

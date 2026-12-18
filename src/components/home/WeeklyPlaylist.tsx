@@ -55,7 +55,7 @@ export function WeeklyPlaylist({
         {songs.map((s, i) => {
           const playing = current?.songId === s.songId && status === "playing";
           return (
-            <li key={s.songId} className="anim-rise" style={{ animationDelay: `${i * 70}ms` }}>
+            <li key={s.songId} data-song-id={s.songId} data-song-title={s.title} className="anim-rise" style={{ animationDelay: `${i * 70}ms` }}>
               <button
                 onClick={() => start(i)}
                 className={`group flex w-full items-center gap-3 rounded-[20px] p-3 text-left transition duration-300 md:h-full md:flex-col md:items-start md:gap-4 md:p-4 ${

@@ -7,6 +7,7 @@ import { LetterTile } from "@/components/ui/LetterTile";
 import { Icon } from "@/components/ui/Icon";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { estJouable, songDescription, songJsonLd } from "@/lib/seo";
+import { visualPath } from "@/lib/song-visual";
 
 export const revalidate = 3600;
 export const dynamicParams = true;
@@ -28,6 +29,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title: `${song.title}${artist ? ` – ${artist}` : ""} (${estJouable(song) ? "karaoké" : "paroles"})`,
     description: songDescription(song),
     alternates: { canonical: songUrl(song) },
+    // Aperçu de lien (Facebook, WhatsApp…) : le visuel coloré du karaoké, pour les titres jouables.
+    ...(estJouable(song) ? { openGraph: { images: [{ url: visualPath(song.id), width: 1080, height: 1080 }] } } : {}),
   };
 }
 

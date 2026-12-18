@@ -1,3 +1,4 @@
+import { SOCIAL_LINKS } from "@/lib/social";
 import type { Artist, Song } from "./types";
 import { songUrl } from "./catalogue";
 
@@ -153,6 +154,7 @@ export function siteJsonLd(): JsonLdNode {
         url: SITE_URL,
         inLanguage: LANG,
         description: "Paroles et karaoké malagasy, avec paroles synchronisées et accords sur les titres jouables.",
+        ...(SOCIAL_LINKS.length ? { sameAs: SOCIAL_LINKS.map((l) => l.url) } : {}),
         potentialAction: {
           "@type": "SearchAction",
           target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/recherche?q={search_term_string}` },

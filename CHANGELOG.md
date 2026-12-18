@@ -6,6 +6,13 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.2.0 — 18 décembre 2026
+
+- Pages d'erreur aux couleurs de Mkaraks (erreur d'une page, erreur 500, page introuvable) à la place du message technique.
+- Mesure d'audience Google Analytics 4 après accord du visiteur ; chaque bouton est suivi avec le n° de la chanson concernée.
+- Annonce Facebook automatique à la sortie d'un karaoké, avec un visuel dont le fond change selon la chanson.
+- Liens Facebook et YouTube sur le site.
+
 ## 1.1.0 — 18 décembre 2026
 
 - **Le vote de la semaine** (`/propositions`) : propositions du dimanche 18 h au lundi 8 h (10 chansons max), vote jusqu'au mardi 8 h, 5 gagnantes, sortie le vendredi 7 h. Réservé aux membres connectés.

@@ -38,7 +38,7 @@ function MiniPlayer() {
   const busy = p.status === "loading";
 
   return (
-    <div className="fixed inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 md:inset-x-0 md:bottom-0 md:left-[96px] lg:left-[272px]">
+    <div data-song-id={c.songId} data-song-title={c.title} className="fixed inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 md:inset-x-0 md:bottom-0 md:left-[96px] lg:left-[272px]">
       <div className="relative overflow-hidden rounded-[22px] bg-ink text-white shadow-xl md:rounded-none md:shadow-none">
         <div className="absolute inset-x-0 top-0 h-[3px] bg-white/10">
           <div className="h-full bg-pink transition-[width] duration-200 ease-linear" style={{ width: `${pct}%` }} />
@@ -158,7 +158,7 @@ function FullPlayer() {
   }
 
   return (
-    <div className="anim-player-in fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--karaoke-bg)] text-white" role="dialog" aria-label={`Lecteur : ${c.title}`}>
+    <div data-song-id={c.songId} data-song-title={c.title} className="anim-player-in fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[var(--karaoke-bg)] text-white" role="dialog" aria-label={`Lecteur : ${c.title}`}>
       {/* Formes décoratives */}
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div className="anim-float absolute -top-20 -right-24 size-80 rounded-full bg-violet/45 md:size-[520px]" />

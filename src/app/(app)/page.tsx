@@ -3,6 +3,7 @@ import { getCatalogueCounts, getLatestSongs, toLite } from "@/lib/catalogue";
 import { HomeHero } from "@/components/home/HomeHero";
 import { WeeklyPlaylist } from "@/components/home/WeeklyPlaylist";
 import { ContestCard } from "@/components/contest/ContestCard";
+import { SocialLinks } from "@/components/social/SocialLinks";
 import { getWeekly } from "@/lib/weekly";
 import { SongGrid } from "@/components/library/SongRow";
 import { Pager } from "@/components/ui/Pager";
@@ -65,6 +66,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
           </Link>
         </section>
       )}
+
+      <SocialLinks className="justify-center" />
     </div>
   );
 }

@@ -19,7 +19,7 @@ export const NAV = [
 ];
 
 function useActive() {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   return (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 }
 

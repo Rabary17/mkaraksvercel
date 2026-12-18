@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { VersionCard } from "@/components/pwa/VersionCard";
+import { ConsentChoice } from "@/components/analytics/ConsentChoice";
+import { SocialLinks } from "@/components/social/SocialLinks";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPrefs, setPrefs, type Highlight, type KaraokeBg, type LyricsFont, type LyricsSize, type Prefs, type TitleFont } from "@/lib/client/prefs";
 
@@ -157,6 +159,10 @@ export default function SettingsPage() {
           </Chip>
         </Option>
       </Section>
+
+      <SocialLinks />
+
+      <ConsentChoice />
 
       <VersionCard />
 

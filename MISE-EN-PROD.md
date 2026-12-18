@@ -115,3 +115,18 @@ Chaque semaine, dans `/admin/propositions` :
 Attention : un karaoké ajouté dans `/admin/karaokes` est visible tout de suite dans le catalogue ; seule la mise en avant sur l'accueil attend le vendredi 7 h.
 
 Données : `contests/{2026-W52}` (propositions, compteurs, autorisations, journal) et `contests/{2026-W52}/votes/{uid}` (un bulletin par votant). Rien n'est supprimé. Aucune tâche planifiée : la phase se déduit de l'heure du serveur.
+
+## Mesure d'audience, Search Console, réseaux sociaux
+
+Variables Vercel (toutes facultatives ; sans elles la fonction correspondante reste simplement éteinte) :
+
+| Variable | Rôle |
+| --- | --- |
+| `NEXT_PUBLIC_GA_ID` | Identifiant de mesure GA4 (`G-…`). Le script Google n'est chargé qu'après accord du visiteur (bandeau). |
+| `GOOGLE_SITE_VERIFICATION` | Code de la balise HTML Search Console, si la vérification DNS n'est pas utilisée. |
+| `NEXT_PUBLIC_FACEBOOK_URL`, `NEXT_PUBLIC_YOUTUBE_URL` | Liens affichés sur l'accueil et dans Réglages. |
+| `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_TOKEN` | Publication automatique sur la page Facebook. Le jeton est un jeton de PAGE longue durée avec le droit `pages_manage_posts`. |
+
+Évènements GA4 : `song_play`, `song_download`, `song_favorite`, `song_unfavorite`, `song_add_to_playlist`, `artist_favorite`, `contest_propose`, `contest_vote`, et `ui_click` pour chaque bouton ou lien. Les évènements liés à une chanson portent `content_type = song`, `content_id` / `song_id` (n° de la chanson), `song_title`, `song_artist`. Pour les voir dans les rapports GA4, déclarer `song_id`, `song_title`, `song_artist` et `label` comme dimensions personnalisées (portée évènement).
+
+Annonce Facebook : elle part une seule fois, quand le karaoké a son audio ET ses paroles synchronisées. Le visuel est `/api/visuel/{n°}` (fond différent selon la chanson). La fiche du karaoké dans le back-office montre le visuel, le texte, l'état, et permet de publier à la main.

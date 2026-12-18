@@ -1,4 +1,5 @@
 "use client";
+import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/components/providers/UserProvider";
@@ -138,6 +139,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   );
 
   const download = useCallback(async (s: SongLite) => {
+    track("song_download", songParams(s));
     setDownloading((m) => new Map(m).set(s.songId, "0/3"));
     try {
       await downloadSong(s, (done, total) => setDownloading((m) => new Map(m).set(s.songId, `${done}/${total}`)));
@@ -157,6 +159,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       if (!loggedIn) return requireLogin();
       const exists = favorites.some((f) => f.key === rec.key);
       const previous = favorites;
+      if (rec.song) track(exists ? "song_unfavorite" : "song_favorite", songParams(rec.song));
+      else if (rec.artist) track(exists ? "artist_unfavorite" : "artist_favorite", { content_type: "artist", content_id: rec.artist.slug });
       setFavorites(exists ? previous.filter((f) => f.key !== rec.key) : [rec, ...previous]);
       try {
         if (exists) await api(`/api/favoris?key=${encodeURIComponent(rec.key)}`, { method: "DELETE" });
@@ -203,6 +207,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       const pl = playlists.find((p) => p.id === id);
       if (!pl || pl.songs.some((x) => x.songId === s.songId)) return;
       const previous = playlists;
+      track("song_add_to_playlist", songParams(s));
       setPlaylists(previous.map((p) => (p.id === id ? { ...p, songs: [...p.songs, s] } : p)));
       try {
         await api(`/api/playlists/${id}/songs`, { method: "POST", body: JSON.stringify(s) });

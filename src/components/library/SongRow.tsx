@@ -49,7 +49,7 @@ export function SongRow({
   }
 
   return (
-    <div className={`card flex h-14 items-center gap-3 py-2.5 pr-2 pl-2.5 md:h-16 ${playing ? "ring-2 ring-pink" : ""}`}>
+    <div data-song-id={song.songId} data-song-title={song.title} className={`card flex h-14 items-center gap-3 py-2.5 pr-2 pl-2.5 md:h-16 ${playing ? "ring-2 ring-pink" : ""}`}>
       <button onClick={() => play(song, { queue })} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Chanter ${song.title}`}>
         <LetterTile text={song.title} size={40} />
         <span className="min-w-0 flex-1">

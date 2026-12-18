@@ -12,7 +12,7 @@ export function PlaylistsView() {
   const lib = useLibrary();
   const router = useRouter();
   const params = useSearchParams();
-  const open = params.get("nouvelle") === "1";
+  const open = params?.get("nouvelle") === "1";
   const setOpen = (v: boolean) => router.replace(v ? "/playlists?nouvelle=1" : "/playlists", { scroll: false });
 
   if (lib.ready && !lib.loggedIn) {

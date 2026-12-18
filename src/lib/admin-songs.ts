@@ -1,3 +1,4 @@
+import { type SongWithSocial, autoPostIfPublished } from "@/lib/facebook";
 import "server-only";
 import { revalidateTag } from "next/cache";
 import { FieldValue } from "firebase-admin/firestore";
@@ -185,6 +186,9 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   ) {
     await syncIndex(id, next, newArtist);
   }
+  // Karaoké complet pour la première fois (audio + paroles synchronisées) : annonce sur Facebook.
+  const posted = await autoPostIfPublished(current, next).catch(() => null);
+  if (posted) (next as SongWithSocial).social = { ...(next as SongWithSocial).social, facebook: posted };
   return next;
 }
 

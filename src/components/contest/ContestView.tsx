@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { track } from "@/lib/client/analytics";
 import { Loader } from "@/components/ui/Loader";
 import { LoginNeeded } from "@/components/library/LoginNeeded";
 import { AUTH_LABEL, CONTEST, type PublicProposal } from "@/lib/contest-rules";
@@ -47,6 +48,8 @@ export function ContestView() {
     setBusy(true);
     try {
       const r = await send("/api/contest/vote", "PUT", { keys });
+      const voted = list.find((x) => x.key === key);
+      track("contest_vote", { action: has ? "remove" : "add", proposal: voted ? `${voted.title} — ${voted.artist}`.slice(0, 100) : key, week: data!.id });
       c.setMine({ ...mine, keys: r.keys ?? keys });
       setMsg({ ok: true, text: has ? "Voix retirée." : "Voix enregistrée." });
     } catch (e) {
@@ -225,6 +228,7 @@ function ProposeForm({ onDone }: { onDone: (text: string) => Promise<void> }) {
     setError(null);
     try {
       await send("/api/contest/propose", "POST", picked ? { songId: picked.songId, title: picked.title, artist: picked.artist } : { title, artist });
+      track("contest_propose", { proposal: `${picked?.title ?? title} — ${picked?.artist ?? artist}`.slice(0, 100), ...(picked ? { content_type: "song", content_id: String(picked.songId) } : {}) });
       await onDone("Proposition enregistrée. Merci !");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur");

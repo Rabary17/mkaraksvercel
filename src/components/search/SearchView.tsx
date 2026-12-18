@@ -16,7 +16,7 @@ interface SearchResult {
 
 /** Résultats complets de la recherche, lus dans l'URL (?q=) : la barre de recherche de l'application les met à jour. */
 export function SearchView() {
-  const query = (useSearchParams().get("q") ?? "").trim();
+  const query = (useSearchParams()?.get("q") ?? "").trim();
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);

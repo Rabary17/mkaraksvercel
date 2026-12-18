@@ -32,7 +32,7 @@ export function SongPageActions({ song }: { song: SongLite }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
+      <div data-song-id={song.songId} data-song-title={song.title} className="flex flex-wrap items-center gap-3">
         <button
           onClick={() => {
             void play(song);

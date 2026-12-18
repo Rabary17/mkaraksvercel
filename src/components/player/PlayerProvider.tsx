@@ -1,4 +1,5 @@
 "use client";
+import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { PitchShifter as PitchShifterT } from "soundtouchjs";
 import type { ChordSegment, LyricLine } from "@/lib/types";
@@ -264,6 +265,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const i = Math.max(0, q.findIndex((x) => x.songId === item.songId));
       setQueue(q);
       setIndex(i);
+      track("song_play", { ...songParams(q[i]), queue_size: q.length, page: location.pathname });
       await load(q[i], opts?.startAt);
     },
     [load],

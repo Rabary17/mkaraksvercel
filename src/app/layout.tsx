@@ -7,6 +7,7 @@ import { UserProvider } from "@/components/providers/UserProvider";
 import { LibraryProvider } from "@/components/providers/LibraryProvider";
 import { PrefsApplier } from "@/components/providers/PrefsApplier";
 import { UpdateProvider } from "@/components/pwa/UpdateProvider";
+import { Analytics } from "@/components/analytics/Analytics";
 
 const unbounded = Unbounded({ subsets: ["latin"], weight: ["700", "800"], variable: "--font-unbounded", display: "swap" });
 const figtree = Figtree({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-figtree", display: "swap" });
@@ -27,6 +28,8 @@ export const metadata: Metadata = {
     icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon.svg", type: "image/svg+xml" }],
     apple: "/apple-touch-icon.png",
   },
+  // Secours si la vérification DNS de la Search Console n'est pas utilisée.
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
 };
 
 export const viewport: Viewport = {
@@ -54,6 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <PlayerProvider>
               <UpdateProvider>{children}</UpdateProvider>
               <KaraokePlayer />
+              <Analytics />
             </PlayerProvider>
           </LibraryProvider>
         </UserProvider>

@@ -17,7 +17,7 @@ const LINKS = [
 ];
 
 export function AdminNav({ email }: { email: string }) {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   const active = (h: string) => (h === "/admin" ? path === h : path.startsWith(h));
   return (
     <>
