@@ -12,7 +12,12 @@ Ajouter (voir `.env.example`) :
   (`firebase-adminsdk-fbsvc@mkaraks-d55b8`) a le rôle **Administrateur des objets Storage** sur `mkaraksbucket`.
   `GCS_WRITER_*` reste vide.
 - Variables en **Preview** : ✅ fait le 18/12 (toutes les variables de Production sont aussi en Preview).
-- E-mail du formulaire de contact, au choix :
+- E-mail du formulaire de contact : **API Gmail au nom de mkaraks.com@gmail.com** (choisi le 18/12) :
+  1. Google Cloud, projet `mkaraks-d55b8` : API Gmail activée, client OAuth « Web » « Mkaraks e-mails » avec les URI
+     de redirection `https://mkaraks.com/api/admin/gmail/callback` (et celle de la preview).
+  2. Vercel : `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` (à coller par toi), `GMAIL_SENDER=mkaraks.com@gmail.com`.
+  3. `/admin/messages` → « Connecter mkaraks.com@gmail.com » → choisir ce compte → Autoriser. Puis « E-mail de test ».
+- Autres options possibles (non utilisées) :
   - **Resend** : `RESEND_API_KEY`, `MAIL_FROM=Mkaraks <contact@mkaraks.com>` (domaine vérifié chez Resend : 3 enregistrements DNS) ;
   - **Gmail** : `GMAIL_USER=andrianina.rabarivelo@gmail.com`, `GMAIL_APP_PASSWORD` (myaccount.google.com/apppasswords, validation en 2 étapes requise).
 - `WP_URL=https://dev.mkaraks.com` (seulement le temps de l'import).

@@ -1,9 +1,12 @@
 import "server-only";
+import { getGmailLink } from "@/lib/gmail-oauth";
 
 /**
- * Envoi d'e-mails transactionnels (formulaire de contact).
- *  1. Resend si RESEND_API_KEY est défini (expéditeur : MAIL_FROM, domaine vérifié chez Resend) ;
- *  2. sinon SMTP Gmail si GMAIL_USER + GMAIL_APP_PASSWORD (mot de passe d'application Google).
+ * Envoi d'e-mails (formulaire de contact), par ordre de priorité :
+ *  1. API Gmail, au nom de mkaraks.com@gmail.com : GMAIL_CLIENT_ID + GMAIL_CLIENT_SECRET
+ *     dans Vercel, compte connecté une fois depuis /admin/messages (jeton dans Firestore) ;
+ *  2. Resend si RESEND_API_KEY ;
+ *  3. SMTP Gmail si GMAIL_USER + GMAIL_APP_PASSWORD.
  * Sans configuration, l'appel échoue : le message reste néanmoins enregistré
  * dans Firestore et visible dans /admin/messages.
  */
@@ -17,7 +20,83 @@ export interface Mail {
 
 export const CONTACT_TO = process.env.CONTACT_TO || "andrianina.rabarivelo@gmail.com";
 
-export async function sendMail(mail: Mail): Promise<"resend" | "gmail"> {
+/* ------------------------------- API Gmail ------------------------------- */
+
+let gmailToken: { value: string; exp: number } | null = null;
+
+async function gmailAccessToken(refreshToken: string): Promise<string> {
+  if (gmailToken && Date.now() < gmailToken.exp - 60_000) return gmailToken.value;
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: process.env.GMAIL_CLIENT_ID!,
+      client_secret: process.env.GMAIL_CLIENT_SECRET!,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token",
+    }),
+    cache: "no-store",
+  });
+  const data = (await res.json()) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
+  if (!res.ok || !data.access_token) throw new Error(`Gmail OAuth : ${data.error ?? res.status} ${data.error_description ?? ""}`.trim());
+  gmailToken = { value: data.access_token, exp: Date.now() + (data.expires_in ?? 3600) * 1000 };
+  return gmailToken.value;
+}
+
+/** En-tête encodé (RFC 2047) : accents et emojis dans le sujet ou le nom. */
+const encodeHeader = (v: string) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffer.from(v, "utf8").toString("base64")}?=`);
+const b64Lines = (s: string) => Buffer.from(s, "utf8").toString("base64").replace(/.{76}/g, "$&\r\n");
+
+function mimeMessage(mail: Mail, from: string): string {
+  const boundary = `mk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  const headers = [
+    `From: ${encodeHeader("Mkaraks")} <${from}>`,
+    `To: ${mail.to}`,
+    mail.replyTo ? `Reply-To: ${mail.replyTo}` : "",
+    `Subject: ${encodeHeader(mail.subject)}`,
+    "MIME-Version: 1.0",
+  ].filter(Boolean);
+  if (!mail.html) {
+    return [...headers, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64Lines(mail.text)].join("\r\n");
+  }
+  return [
+    ...headers,
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64Lines(mail.text),
+    `--${boundary}`,
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64Lines(mail.html),
+    `--${boundary}--`,
+  ].join("\r\n");
+}
+
+async function sendWithGmailApi(mail: Mail, link: { email: string; refreshToken: string }): Promise<void> {
+  const from = link.email || process.env.GMAIL_SENDER || "mkaraks.com@gmail.com";
+  const raw = Buffer.from(mimeMessage(mail, from), "utf8").toString("base64url");
+  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await gmailAccessToken(link.refreshToken)}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Gmail API ${res.status} : ${(await res.text()).slice(0, 300)}`);
+}
+
+export async function sendMail(mail: Mail): Promise<"gmail-api" | "resend" | "gmail"> {
+  if (process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET) {
+    const link = await getGmailLink().catch(() => null);
+    if (link) {
+      await sendWithGmailApi(mail, link);
+      return "gmail-api";
+    }
+  }
   if (process.env.RESEND_API_KEY) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -53,7 +132,7 @@ export async function sendMail(mail: Mail): Promise<"resend" | "gmail"> {
     return "gmail";
   }
 
-  throw new Error("Aucun service d'e-mail configuré (RESEND_API_KEY ou GMAIL_USER + GMAIL_APP_PASSWORD).");
+  throw new Error("Aucun service d'e-mail configuré (GMAIL_REFRESH_TOKEN, RESEND_API_KEY ou GMAIL_APP_PASSWORD).");
 }
 
 export const escapeHtml = (s: string) =>

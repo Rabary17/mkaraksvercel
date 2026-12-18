@@ -14,6 +14,71 @@ interface Msg {
   mailStatus?: string;
 }
 
+interface GmailStatus {
+  clientConfigured: boolean;
+  connected: boolean;
+  email: string | null;
+  connectedAt: number | null;
+}
+
+/** Envoi des e-mails : compte Gmail expéditeur connecté par OAuth (gmail.send). */
+function GmailPanel() {
+  const { data, reload } = useApi<GmailStatus>("/api/admin/gmail/status");
+  const [test, setTest] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const flag = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("gmail") : null;
+  if (!data) return null;
+
+  async function sendTest() {
+    setSending(true);
+    setTest(null);
+    try {
+      const r = await api<{ to: string; via: string }>("/api/admin/gmail/status", { method: "POST" });
+      setTest({ kind: "ok", text: `E-mail de test envoyé à ${r.to} (${r.via}).` });
+    } catch (e) {
+      setTest({ kind: "error", text: e instanceof Error ? e.message : "Échec" });
+    } finally {
+      setSending(false);
+      void reload();
+    }
+  }
+
+  return (
+    <section className="card mb-6 space-y-3 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Icon name="forward_to_inbox" className={data.connected ? "text-teal" : "text-muted"} />
+          <div>
+            <p className="font-bold">Envoi des e-mails (API Gmail)</p>
+            <p className="text-sm text-muted">
+              {!data.clientConfigured
+                ? "GMAIL_CLIENT_ID et GMAIL_CLIENT_SECRET manquent dans Vercel."
+                : data.connected
+                  ? `Connecté : ${data.email ?? "compte Gmail"}`
+                  : "Aucun compte expéditeur connecté : les messages ne partent pas par e-mail."}
+            </p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {data.clientConfigured && (
+            <a href="/api/admin/gmail/connect" className={data.connected ? "btn-outline h-11 px-5 text-sm" : "btn-primary h-11 px-5 text-sm"}>
+              {data.connected ? "Reconnecter" : "Connecter mkaraks.com@gmail.com"}
+            </a>
+          )}
+          {data.connected && (
+            <button onClick={sendTest} disabled={sending} className="btn-ink h-11 px-5 text-sm">
+              {sending ? "Envoi…" : "E-mail de test"}
+            </button>
+          )}
+        </div>
+      </div>
+      {flag === "ok" && <Notice kind="ok">Compte Gmail connecté.</Notice>}
+      {flag && flag !== "ok" && <Notice kind="error">Connexion Gmail non aboutie ({flag}). Réessaie.</Notice>}
+      {test && <Notice kind={test.kind}>{test.text}</Notice>}
+    </section>
+  );
+}
+
 export default function MessagesAdmin() {
   const { data, error, setData } = useApi<{ messages: Msg[] }>("/api/admin/messages");
   const [open, setOpen] = useState<string | null>(null);
@@ -29,6 +94,7 @@ export default function MessagesAdmin() {
   return (
     <div>
       <PageTitle title="Messages" sub="Formulaire de contact. Chaque message est aussi envoyé par e-mail ; il reste ici même si l’envoi échoue." />
+      <GmailPanel />
       <ul className="space-y-3">
         {data.messages.map((m) => (
           <li key={m.id} className={`card overflow-hidden ${m.read ? "" : "ring-2 ring-pink"}`}>
