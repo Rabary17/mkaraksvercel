@@ -1,5 +1,5 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { getAuth, type Auth } from "firebase/auth";
 
 /**
  * Côté navigateur, Firebase ne sert qu'à l'authentification (Google, Facebook,
@@ -15,5 +15,9 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+/** Créé au premier appel (navigateur) : le prérendu des pages ne touche jamais Firebase. */
+let auth: Auth | null = null;
+export function clientAuth(): Auth {
+  auth ??= getAuth(getApps().length ? getApp() : initializeApp(firebaseConfig));
+  return auth;
+}

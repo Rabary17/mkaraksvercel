@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FirebaseError } from "firebase/app";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { Blobs, Logo } from "@/components/ui/Blobs";
-import { auth } from "@/lib/firebase";
+import { clientAuth } from "@/lib/firebase";
 
 export default function ResetPasswordPage() {
   const [email, setEmail] = useState("");
@@ -17,7 +17,7 @@ export default function ResetPasswordPage() {
     setError(null);
     setLoading(true);
     try {
-      await sendPasswordResetEmail(auth, email.trim());
+      await sendPasswordResetEmail(clientAuth(), email.trim());
       setSent(true);
     } catch (err) {
       const code = err instanceof FirebaseError ? err.code : "";

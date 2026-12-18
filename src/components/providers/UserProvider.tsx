@@ -66,8 +66,8 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     if (!confirm("Te déconnecter ? Tes chansons téléchargées restent sur cet appareil. Tes favoris et playlists restent dans ton compte.")) return;
     await fetch("/api/auth/logout", { method: "POST" });
-    const [{ signOut }, { auth }] = await Promise.all([import("firebase/auth"), import("@/lib/firebase")]);
-    await signOut(auth).catch(() => {});
+    const [{ signOut }, { clientAuth }] = await Promise.all([import("firebase/auth"), import("@/lib/firebase")]);
+    await signOut(clientAuth()).catch(() => {});
     try {
       localStorage.removeItem(CACHED_USER);
     } catch {}

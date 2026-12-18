@@ -14,7 +14,7 @@ import {
   onAuthStateChanged,
   User,
 } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { clientAuth } from "@/lib/firebase";
 import { SESSION_EVENT } from "@/components/providers/UserProvider";
 
 export function useAuth() {
@@ -23,7 +23,7 @@ export function useAuth() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = onAuthStateChanged(clientAuth(), async (firebaseUser) => {
       setLoading(false);
       if (firebaseUser) {
         const idToken = await firebaseUser.getIdToken();
@@ -51,7 +51,7 @@ export function useAuth() {
     setError(null);
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(clientAuth(), email, password);
     } catch (err) {
       const firebaseErr = err as FirebaseError;
       const errorMsg =
@@ -70,7 +70,7 @@ export function useAuth() {
     setError(null);
     setLoading(true);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      const cred = await createUserWithEmailAndPassword(clientAuth(), email, password);
       if (name) {
         await updateProfile(cred.user, { displayName: name });
       }
@@ -96,7 +96,7 @@ export function useAuth() {
       const provider = which === "google" ? new GoogleAuthProvider() : new FacebookAuthProvider();
       if (provider instanceof FacebookAuthProvider) provider.addScope("email");
       else provider.setCustomParameters({ prompt: "select_account" });
-      await signInWithPopup(auth, provider);
+      await signInWithPopup(clientAuth(), provider);
     } catch (err) {
       const e = err as FirebaseError & { customData?: { email?: string } };
       if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") {
@@ -105,7 +105,7 @@ export function useAuth() {
         // L'e-mail du compte Facebook a déjà un compte (Google ou mot de passe) :
         // on indique la bonne méthode plutôt qu'un message technique.
         const email = e.customData?.email;
-        const methods = email ? await fetchSignInMethodsForEmail(auth, email).catch(() => []) : [];
+        const methods = email ? await fetchSignInMethodsForEmail(clientAuth(), email).catch(() => []) : [];
         const via = methods.includes("google.com") ? "Google" : methods.includes("password") ? "ton e-mail et ton mot de passe" : "ta méthode habituelle";
         setError(`Un compte existe déjà avec cet e-mail. Connecte-toi avec ${via}.`);
       } else if (e.code === "auth/popup-blocked") {
@@ -127,7 +127,7 @@ export function useAuth() {
     setError(null);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      await signOut(auth);
+      await signOut(clientAuth());
       setUser(null);
     } catch {
       setError("Erreur lors de la déconnexion.");
