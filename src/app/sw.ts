@@ -20,6 +20,8 @@ const serwist = new Serwist({
     // Seul le bouton « Télécharger » les range (cache "mkaraks-media", géré par l'app).
     { matcher: ({ url }) => url.pathname.startsWith("/media/"), handler: new NetworkOnly() },
     { matcher: ({ url }) => url.pathname.startsWith("/api/"), handler: new NetworkOnly() },
+    // Pages de connexion Firebase servies sous mkaraks.com (voir next.config.ts) : jamais en cache.
+    { matcher: ({ url }) => url.pathname.startsWith("/__/"), handler: new NetworkOnly() },
     // Morceaux JS de Next (noms versionnés, donc immuables) : gardés durablement,
     // y compris le décodeur Opus de secours (≈ 4 Mo, trop gros pour le précache).
     {

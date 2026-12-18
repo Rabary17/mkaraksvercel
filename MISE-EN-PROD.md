@@ -56,6 +56,14 @@ Le nouveau code lit Firestore : fusionné dans `main` avant l'import, le site af
 3. `NEXT_PUBLIC_SITE_URL=https://mkaraks.com` (déjà) : l'indexation s'ouvre d'elle-même sur ce domaine.
 4. Search Console : soumettre `https://mkaraks.com/sitemap.xml`.
 
+## 6 bis. Nom affiché dans la fenêtre Google (« mkaraks.com » au lieu de « mkaraks-d55b8.firebaseapp.com »)
+Une fois `mkaraks.com` servi par Vercel :
+1. Google Cloud (projet `mkaraks-d55b8`) → API et services → Identifiants → client OAuth « Web client (auto created by Google Service) »
+   → URI de redirection autorisés : ajouter `https://mkaraks.com/__/auth/handler`.
+2. Vercel : `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=mkaraks.com`, puis redéployer (le code relaie déjà `/__/auth/*`).
+3. Facultatif : Google Auth Platform → Branding → nom « Mkaraks », logo, pages d'accueil / confidentialité sur mkaraks.com,
+   puis « Vérifier le branding » : le nom et le logo n'apparaissent qu'après validation par Google.
+
 ## 7. Après la bascule ⚠️
 - Retirer l'accès public (`allUsers`) du bucket : sinon les originaux `file/` restent téléchargeables en clair.
   ```bash

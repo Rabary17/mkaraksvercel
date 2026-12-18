@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ContactForm } from "./ContactForm";
 
 export const metadata: Metadata = {
@@ -18,6 +19,9 @@ export default function ContactPage() {
         <p className="relative text-lg text-white/80">
           Une chanson à proposer, un souci de lecture, une idée pour Mkaraks ? Écris-nous, on répond vite.
         </p>
+        <Link href="/confidentialite" className="relative inline-block text-sm font-bold text-white/60 underline hover:text-white">
+          Confidentialité et suppression de compte
+        </Link>
       </header>
       <ContactForm />
     </div>

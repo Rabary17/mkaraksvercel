@@ -9,7 +9,7 @@ import { adminAuth } from "@/lib/firebase-admin";
  * L'e-mail doit être VÉRIFIÉ (toujours le cas avec Google/Facebook) : sans ça,
  * n'importe qui pourrait s'inscrire par mot de passe avec l'adresse d'un admin.
  */
-const DEFAULT_ADMINS = "andrianina.rabarivelo@gmail.com";
+const DEFAULT_ADMINS = "andrianina.rabarivelo@gmail.com,andrianina@publithings.com";
 
 export function adminEmails(): string[] {
   return (process.env.ADMIN_EMAILS || DEFAULT_ADMINS)

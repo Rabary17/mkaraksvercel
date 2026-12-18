@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPrefs, setPrefs, type Highlight, type KaraokeBg, type LyricsFont, type LyricsSize, type Prefs, type TitleFont } from "@/lib/client/prefs";
 
@@ -155,6 +156,12 @@ export default function SettingsPage() {
           </Chip>
         </Option>
       </Section>
+
+      <nav className="flex flex-wrap gap-x-6 gap-y-2 pt-2 text-sm font-bold text-muted">
+        <Link href="/contact" className="hover:text-pink">Contact</Link>
+        <Link href="/confidentialite" className="hover:text-pink">Confidentialité</Link>
+        <Link href="/confidentialite#suppression" className="hover:text-pink">Supprimer mon compte</Link>
+      </nav>
     </div>
   );
 }

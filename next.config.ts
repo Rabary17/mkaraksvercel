@@ -33,6 +33,18 @@ const nextConfig: NextConfig = {
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },
+  /**
+   * Connexion Google/Facebook servie sous le domaine du site : avec
+   * NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=mkaraks.com, la fenêtre Google affiche
+   * « mkaraks.com souhaite accéder… » au lieu de « mkaraks-d55b8.firebaseapp.com ».
+   * (Ajouter https://mkaraks.com/__/auth/handler aux URI de redirection du client OAuth.)
+   */
+  async rewrites() {
+    return [
+      { source: "/__/auth/:path*", destination: "https://mkaraks-d55b8.firebaseapp.com/__/auth/:path*" },
+      { source: "/__/firebase/:path*", destination: "https://mkaraks-d55b8.firebaseapp.com/__/firebase/:path*" },
+    ];
+  },
   // Les anciennes URLs WordPress terminent par "/" : on garde la compatibilité.
   trailingSlash: false,
 };
