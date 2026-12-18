@@ -86,25 +86,48 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return Math.max(0, a.pos - 2 * bufferSec.current - latency + elapsed);
   }, []);
 
+  /**
+   * Horloge asservie : l'estimation ci-dessus saute de quelques dizaines de ms à
+   * chaque annonce (les rappels audio n'arrivent jamais à intervalle régulier).
+   * Affichée telle quelle, l'animation se fige puis rattrape : c'est ce qui donne
+   * un mouvement « sec ». Ici le temps affiché avance à vitesse réelle, image par
+   * image, et sa vitesse est corrigée en douceur (±15 % au plus) pour rester
+   * calée sur l'estimation. Seul un vrai saut (> 0,6 s) recale d'un coup.
+   */
+  const smooth = useRef<{ t: number; at: number } | null>(null);
+
   const getTime = useCallback((): number => {
-    const t = audibleNow();
-    // Jamais de recul visible pour un petit écart (gigue des annonces) ; un grand
-    // écart (saut dans le titre) est suivi immédiatement.
-    if (running.current && t < lastOut.current && lastOut.current - t < 0.6) return lastOut.current;
+    if (!running.current) return frozen.current;
+    const now = performance.now();
+    const target = audibleNow();
+    const prev = smooth.current;
+    if (!prev) {
+      smooth.current = { t: target, at: now };
+      return target;
+    }
+    const dt = Math.min((now - prev.at) / 1000, 0.25);
+    const err = target - (prev.t + dt);
+    let t: number;
+    if (Math.abs(err) > 0.6) t = target;
+    else if (err < -0.12) t = prev.t; // en avance (reprise, saut) : on attend le son, sans reculer
+    else t = prev.t + dt * (1 + Math.max(-0.15, Math.min(0.15, err * 1.5)));
+    smooth.current = { t, at: now };
     lastOut.current = t;
     return t;
   }, [audibleNow]);
 
   /**
    * Recale l'horloge sur une position connue (saut, reprise). Le son repart
-   * environ un tampon plus tard : l'horloge reste figée sur `pos` jusque-là (voir
-   * la garde anti-recul de getTime), puis la première annonce prend le relais.
+   * environ un tampon plus tard : l'horloge attend sur `pos` jusque-là, puis
+   * repart en douceur.
    */
   const resetClock = useCallback((pos: number) => {
     frozen.current = pos;
     lastOut.current = pos;
+    const now = performance.now();
+    smooth.current = { t: pos, at: now };
     const latency = (audioCtx.current?.outputLatency || 0) + (audioCtx.current?.baseLatency || 0);
-    anchor.current = { pos: pos + bufferSec.current + latency, at: performance.now() };
+    anchor.current = { pos: pos + bufferSec.current + latency, at: now };
   }, []);
 
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -161,6 +184,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setChords([]);
       lastSaved.current = 0;
       anchor.current = null;
+      smooth.current = null;
       frozen.current = 0;
       lastOut.current = 0;
 

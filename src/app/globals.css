@@ -170,21 +170,18 @@ body {
 }
 
 /* Paroles du lecteur : tout est piloté image par image par LyricsView (requestAnimationFrame).
- * --e (0 → 1) = mise au point de la ligne. Pas de transition CSS sur ce qui est animé
- * à la main : une transition ajouterait un retard qu'on verrait comme un « flottement ». */
+ * --e (0 → 1) = mise au point de la ligne, --a = luminosité. Pas de transition CSS sur
+ * ce qui est animé à la main : elle ajouterait un retard perçu comme un « flottement ». */
 .lyric-row {
   --e: 0;
-  transition: opacity 600ms ease;
-}
-.lyric-row[data-state="past"] {
-  opacity: 0.55;
+  --a: 0.3;
 }
 .lyric-line {
   font-size: calc(26px * var(--lyrics-mult, 1));
   line-height: 1.25;
-  transform: scale(calc(0.78 + 0.22 * var(--e))) translateZ(0);
+  transform: scale(calc(0.8 + 0.2 * var(--e))) translateZ(0);
   transform-origin: center;
-  color: rgb(255 255 255 / calc(0.5 + 0.5 * var(--e)));
+  color: rgb(255 255 255 / var(--a));
   will-change: transform;
   backface-visibility: hidden;
 }
@@ -199,7 +196,7 @@ body {
   }
 }
 /* Mise en évidence d'un mot : couche colorée découverte de gauche à droite (--p),
- * bord fondu de 12 % pour un remplissage « liquide », léger halo. */
+ * avec un bord fondu large (30 %) : la couleur « coule » dans le mot au lieu de le couper. */
 @property --p {
   syntax: "<percentage>";
   inherits: false;
@@ -210,11 +207,16 @@ body {
   inset: 0;
   color: var(--highlight);
   text-shadow: 0 0 18px color-mix(in srgb, var(--highlight) 55%, transparent);
-  -webkit-mask-image: linear-gradient(to right, #000 calc(var(--p) - 12%), transparent var(--p));
-  mask-image: linear-gradient(to right, #000 calc(var(--p) - 12%), transparent var(--p));
+  -webkit-mask-image: linear-gradient(to right, #000 calc(var(--p) - 30%), transparent var(--p));
+  mask-image: linear-gradient(to right, #000 calc(var(--p) - 30%), transparent var(--p));
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease;
+  transition: opacity 220ms ease;
+}
+/* Ligne terminée : sa couleur s'estompe doucement pendant qu'elle remonte. */
+.lyric-row[data-state="past"] .karaoke-over {
+  opacity: 0 !important;
+  transition: opacity 700ms ease-out;
 }
 
 /* ---------- Micro-animations partagées ---------- */

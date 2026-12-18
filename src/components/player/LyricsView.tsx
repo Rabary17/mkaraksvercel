@@ -7,22 +7,32 @@ import { chordsOverWords, transposeChord } from "./chords";
  * Paroles du lecteur plein écran, animées à 60 i/s SANS rendu React.
  *
  * React ne dessine la liste qu'une fois par titre (ou quand on change accords /
- * tonalité). Ensuite une boucle requestAnimationFrame lit l'horloge lissée du
- * lecteur et écrit directement dans le DOM :
- *   - la progression de chaque mot de la ligne en cours (--p, masque CSS) ;
- *   - la mise au point des lignes (--e : taille et opacité), en fondu continu ;
- *   - le défilement, interpolé entre deux lignes (aucune transition CSS à rattraper).
- * Coût par image : une dizaine d'écritures de style, quel que soit le nombre de lignes.
+ * tonalité). Ensuite une boucle requestAnimationFrame lit l'horloge du lecteur
+ * et écrit directement dans le DOM. Tout part d'UNE seule grandeur continue, la
+ * position de défilement :
+ *   - elle suit la ligne en cours avec un ressort amorti (départ et arrivée en
+ *     douceur, jamais d'à-coup, même si deux lignes s'enchaînent vite) ;
+ *   - la taille et la luminosité de chaque ligne se déduisent de sa distance à
+ *     cette position : elles évoluent donc exactement avec le défilement ;
+ *   - les mots de la ligne en cours se remplissent de gauche à droite (--p),
+ *     et la couleur d'une ligne terminée s'estompe au lieu de s'éteindre.
+ * Coût par image : une vingtaine d'écritures de style, quel que soit le titre.
  */
 
-/** Durée du passage d'une ligne à la suivante, avant son début (s). */
-const ANTICIPATION = 0.55;
+/** La ligne suivante commence à monter ce délai avant son début (s). */
+const LEAD = 0.38;
+/** Raideur du ressort (rad/s) : ~0,6 s pour se poser. Plus bas = plus coulé, plus de retard. */
+const OMEGA = 7.5;
 /** Un mot très court reste lisible : sa mise en couleur dure au moins ça (s). */
-const MIN_WORD = 0.18;
+const MIN_WORD = 0.22;
+/** Nombre de lignes, de part et d'autre, dont l'aspect est recalculé à chaque image. */
+const REACH = 4;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
-/** Accélération puis freinage doux, pour le défilement. */
-const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const smoothstep = (x: number) => {
+  const c = clamp01(x);
+  return c * c * (3 - 2 * c);
+};
 
 /** Dernière ligne commencée à l'instant t (recherche dichotomique). */
 function lineAt(lines: LyricLine[], t: number): number {
@@ -82,8 +92,12 @@ export const LyricsView = memo(function LyricsView({ lyrics, chords, showChords,
     if (!lyrics.length) return;
     let raf = 0;
     let prevLine = -2;
-    let prevFocus: number[] = [];
+    let touchedMax = -1; // plus loin que cette ligne, aucun mot n'a jamais été coloré
+    let y = Number.NaN; // position de défilement (centre visé, en px dans la liste)
+    let v = 0;
+    let lastNow = 0;
     let lastY = Number.NaN;
+    let styled: number[] = [];
 
     const resetWords = (i: number) => {
       for (const w of wordEls.current[i] ?? []) {
@@ -92,57 +106,91 @@ export const LyricsView = memo(function LyricsView({ lyrics, chords, showChords,
       }
     };
 
-    const frame = () => {
+    const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const box = boxRef.current;
       const list = listRef.current;
-      if (!box || !list || !lineEls.current.length) return;
+      const c = centers.current;
+      if (!box || !list || !c.length) return;
+      const dt = Math.min((now - (lastNow || now)) / 1000, 1 / 20);
+      lastNow = now;
 
       const t = getTime() - (syncRef.current ?? 0);
       const idx = lineAt(lyrics, t);
       const nextStart = lyrics[idx + 1]?.start;
-      const ramp = nextStart === undefined ? 0 : clamp01((t - (nextStart - ANTICIPATION)) / ANTICIPATION);
 
-      // 1. Changement de ligne : on éteint les mots de l'ancienne.
+      // 1. Changement de ligne : états (la couleur d'une ligne finie s'estompe en CSS).
       if (idx !== prevLine) {
-        if (prevLine >= 0) resetWords(prevLine);
-        for (let i = 0; i < lineEls.current.length; i++) {
-          lineEls.current[i].dataset.state = i < idx ? "past" : i === idx ? "active" : "next";
-        }
+        const els = lineEls.current;
+        for (let i = 0; i < els.length; i++) els[i].dataset.state = i < idx ? "past" : i === idx ? "active" : "next";
+        // Retour en arrière : les lignes redevenues « à venir » repartent sans couleur.
+        for (let i = idx + 1; i <= touchedMax; i++) resetWords(i);
+        if (idx >= 0) resetWords(idx);
+        touchedMax = idx;
         prevLine = idx;
       }
 
-      // 2. Mise au point : seules la ligne en cours et la suivante bougent.
-      const focus: [number, number][] = [];
-      if (idx >= 0) focus.push([idx, nextStart === undefined ? 1 : 1 - ramp]);
-      if (idx + 1 < lyrics.length) focus.push([idx + 1, idx < 0 ? clamp01((t - (lyrics[0].start - ANTICIPATION)) / ANTICIPATION) : ramp]);
-      const touched = focus.map(([i]) => i);
-      for (const i of prevFocus) if (!touched.includes(i)) lineEls.current[i]?.style.setProperty("--e", "0");
-      for (const [i, e] of focus) lineEls.current[i]?.style.setProperty("--e", e.toFixed(3));
-      prevFocus = touched;
+      // 2. Défilement : ressort amorti vers la ligne visée.
+      const aim = nextStart !== undefined && t >= nextStart - LEAD ? idx + 1 : Math.max(0, idx);
+      const target = c[Math.min(c.length - 1, aim)];
+      if (Number.isNaN(y) || Math.abs(target - y) > box.clientHeight * 1.5) {
+        y = target; // premier affichage ou grand saut dans le titre : on se place d'emblée
+        v = 0;
+      } else {
+        // Amortissement critique, intégré en deux demi-pas (stable même à 30 i/s).
+        for (let k = 0; k < 2; k++) {
+          const h = dt / 2;
+          v += (OMEGA * OMEGA * (target - y) - 2 * OMEGA * v) * h;
+          y += v * h;
+        }
+      }
+      const ty = Math.round((y - box.clientHeight / 2) * 4) / 4;
+      if (ty !== lastY) {
+        list.style.transform = `translate3d(0, ${-ty}px, 0)`;
+        lastY = ty;
+      }
 
-      // 3. Mots de la ligne en cours : remplissage continu, de gauche à droite.
+      // 3. Aspect des lignes, d'après leur distance (en lignes) à la position de défilement.
+      let k = 0;
+      while (k < c.length - 2 && c[k + 1] <= y) k++;
+      const span = c.length > 1 ? c[k + 1] - c[k] : 1;
+      const pos = c.length > 1 ? k + (y - c[k]) / (span || 1) : 0;
+      const from = Math.max(0, Math.floor(pos) - REACH);
+      const to = Math.min(c.length - 1, Math.ceil(pos) + REACH);
+      const now_: number[] = [];
+      for (let i = from; i <= to; i++) {
+        const rel = pos - i; // > 0 : ligne déjà passée
+        const d = Math.abs(rel);
+        const e = smoothstep(1 - d); // mise au point : 1 au centre, 0 à une ligne d'écart
+        const far = smoothstep((d - 1) / 2.5); // au-delà : fondu progressif vers le bord
+        const base = (rel > 0 ? 0.36 : 0.52) - 0.2 * far;
+        const el = lineEls.current[i];
+        if (!el) continue;
+        el.style.setProperty("--e", e.toFixed(3));
+        el.style.setProperty("--a", (base + (1 - base) * e).toFixed(3));
+        now_.push(i);
+      }
+      for (const i of styled) {
+        if (i < from || i > to) {
+          lineEls.current[i]?.style.setProperty("--e", "0");
+          lineEls.current[i]?.style.setProperty("--a", "0.3");
+        }
+      }
+      styled = now_;
+
+      // 4. Mots de la ligne en cours : remplissage continu, de gauche à droite.
       if (idx >= 0) {
         const words = lyrics[idx].words;
         const els = wordEls.current[idx] ?? [];
         for (let j = 0; j < els.length; j++) {
           const w = words[j];
           if (!w) continue;
-          const p = clamp01((t - w.start) / Math.max(w.end - w.start, MIN_WORD));
-          els[j].style.setProperty("--p", `${(p * 112).toFixed(1)}%`);
-          els[j].style.opacity = t >= w.start ? "1" : "0";
+          // Le mot se remplit jusqu'au début du suivant s'ils se touchent presque : pas de « trou ».
+          const end = Math.max(w.end, w.start + MIN_WORD);
+          const p = clamp01((t - w.start) / (end - w.start));
+          els[j].style.setProperty("--p", `${(p * 130).toFixed(1)}%`);
+          els[j].style.opacity = t >= w.start - 0.04 ? "1" : "0";
         }
-      }
-
-      // 4. Défilement : glissement continu de la ligne en cours vers la suivante.
-      const c = centers.current;
-      const from = c[Math.max(0, idx)] ?? 0;
-      const to = c[Math.min(c.length - 1, Math.max(0, idx + 1))] ?? from;
-      const center = idx < 0 ? c[0] ?? 0 : from + (to - from) * easeInOut(ramp);
-      const y = Math.round((center - box.clientHeight / 2) * 2) / 2; // demi-pixel : pas de flou
-      if (y !== lastY) {
-        list.style.transform = `translate3d(0, ${-y}px, 0)`;
-        lastY = y;
       }
     };
     raf = requestAnimationFrame(frame);
@@ -152,7 +200,7 @@ export const LyricsView = memo(function LyricsView({ lyrics, chords, showChords,
   return (
     <div
       ref={boxRef}
-      className="min-h-0 flex-1 overflow-hidden px-5 text-center [mask-image:linear-gradient(transparent,black_12%,black_88%,transparent)] md:px-12"
+      className="min-h-0 flex-1 overflow-hidden px-5 text-center [mask-image:linear-gradient(transparent,black_18%,black_82%,transparent)] md:px-12"
     >
       <div ref={listRef} className="relative mx-auto max-w-3xl space-y-3 py-[30dvh] will-change-transform md:space-y-5">
         {lyrics.map((line, i) => (
