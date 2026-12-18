@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.2.1 — 18 décembre 2026
+
+- Annonce Facebook : le jeton de page suffit, l'identifiant de la page devient facultatif.
+
 ## 1.2.0 — 18 décembre 2026
 
 - Pages d'erreur aux couleurs de Mkaraks (erreur d'une page, erreur 500, page introuvable) à la place du message technique.

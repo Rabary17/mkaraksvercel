@@ -5,7 +5,8 @@ import { visualPath } from "@/lib/song-visual";
 
 /**
  * Publication automatique sur la page Facebook de Mkaraks à la sortie d'un karaoké.
- * Variables : FACEBOOK_PAGE_ID et FACEBOOK_PAGE_TOKEN (jeton de page longue durée, droit pages_manage_posts).
+ * Variable : FACEBOOK_PAGE_TOKEN (jeton de PAGE longue durée, droit pages_manage_posts). Le jeton désigne déjà la page :
+ * FACEBOOK_PAGE_ID est facultatif.
  * Sans elles, rien n'est publié et l'enregistrement de la chanson n'est jamais bloqué.
  */
 const GRAPH = process.env.FACEBOOK_GRAPH_URL || "https://graph.facebook.com";
@@ -19,7 +20,7 @@ export interface FacebookStatus {
 }
 export type SongWithSocial = SongDoc & { social?: { facebook?: FacebookStatus } };
 
-export const facebookConfigured = () => Boolean(process.env.FACEBOOK_PAGE_ID && process.env.FACEBOOK_PAGE_TOKEN);
+export const facebookConfigured = () => Boolean(process.env.FACEBOOK_PAGE_TOKEN);
 
 /** Un karaoké est « publié » quand il a son audio ET ses paroles synchronisées. */
 export const isPublished = (s: Pick<SongDoc, "audio" | "lyrics">) => Boolean(s.audio && s.lyrics);
@@ -46,13 +47,13 @@ export function facebookMessage(song: Pick<SongDoc, "id" | "title" | "slug" | "a
 export async function postSongToFacebook(song: SongDoc): Promise<FacebookStatus> {
   let status: FacebookStatus;
   try {
-    if (!facebookConfigured()) throw new Error("Facebook n’est pas configuré (FACEBOOK_PAGE_ID et FACEBOOK_PAGE_TOKEN).");
+    if (!facebookConfigured()) throw new Error("Facebook n’est pas configuré (FACEBOOK_PAGE_TOKEN).");
     const body = new URLSearchParams({
       url: `${SITE}${visualPath(song.id)}`,
       caption: facebookMessage(song),
       access_token: process.env.FACEBOOK_PAGE_TOKEN!,
     });
-    const r = await fetch(`${GRAPH}/${process.env.FACEBOOK_PAGE_ID}/photos`, { method: "POST", body, signal: AbortSignal.timeout(25_000) });
+    const r = await fetch(`${GRAPH}/${process.env.FACEBOOK_PAGE_ID || "me"}/photos`, { method: "POST", body, signal: AbortSignal.timeout(25_000) });
     const j = (await r.json().catch(() => ({}))) as { id?: string; post_id?: string; error?: { message?: string } };
     if (!r.ok || j.error) throw new Error(j.error?.message || `Facebook a répondu ${r.status}.`);
     const postId = j.post_id ?? j.id ?? "";

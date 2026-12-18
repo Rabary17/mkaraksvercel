@@ -125,7 +125,7 @@ Variables Vercel (toutes facultatives ; sans elles la fonction correspondante re
 | `NEXT_PUBLIC_GA_ID` | Identifiant de mesure GA4 (`G-…`). Le script Google n'est chargé qu'après accord du visiteur (bandeau). |
 | `GOOGLE_SITE_VERIFICATION` | Code de la balise HTML Search Console, si la vérification DNS n'est pas utilisée. |
 | `NEXT_PUBLIC_FACEBOOK_URL`, `NEXT_PUBLIC_YOUTUBE_URL` | Liens affichés sur l'accueil et dans Réglages. |
-| `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_TOKEN` | Publication automatique sur la page Facebook. Le jeton est un jeton de PAGE longue durée avec le droit `pages_manage_posts`. |
+| `FACEBOOK_PAGE_TOKEN` | Publication automatique sur la page Facebook. Jeton de PAGE longue durée avec le droit `pages_manage_posts` ; il désigne déjà la page (`FACEBOOK_PAGE_ID` est facultatif). |
 
 Évènements GA4 : `song_play`, `song_download`, `song_favorite`, `song_unfavorite`, `song_add_to_playlist`, `artist_favorite`, `contest_propose`, `contest_vote`, et `ui_click` pour chaque bouton ou lien. Les évènements liés à une chanson portent `content_type = song`, `content_id` / `song_id` (n° de la chanson), `song_title`, `song_artist`. Pour les voir dans les rapports GA4, déclarer `song_id`, `song_title`, `song_artist` et `label` comme dimensions personnalisées (portée évènement).
 

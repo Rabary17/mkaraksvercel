@@ -38,7 +38,7 @@ export function FacebookPanel({ songId, published, status, onPosted }: { songId:
         <div className="space-y-3">
           <p className="text-sm whitespace-pre-line">{data?.message ?? "…"}</p>
           {data && !data.configured && (
-            <Notice>Publication automatique inactive : ajoute FACEBOOK_PAGE_ID et FACEBOOK_PAGE_TOKEN dans Vercel (voir MISE-EN-PROD.md).</Notice>
+            <Notice>Publication automatique inactive : ajoute FACEBOOK_PAGE_TOKEN dans Vercel (voir MISE-EN-PROD.md).</Notice>
           )}
           {status?.postId && (
             <Notice kind="ok">
