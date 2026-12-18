@@ -6,15 +6,27 @@ import type { MediaKind } from "@/lib/types";
 
 type Phase = "idle" | "upload" | "process" | "done" | "error";
 
-/** PUT direct vers le bucket, avec progression (fetch ne la donne pas). */
+/**
+ * PUT direct vers la session d'upload GCS, avec progression (fetch ne la donne pas).
+ * La réponse FINALE de GCS n'a pas toujours l'en-tête CORS (le pré-vol, lui, l'a) :
+ * le navigateur signale alors une « erreur » alors que tout est arrivé. Si 100 % du
+ * fichier est parti, on continue ; /api/admin/process vérifie de toute façon que
+ * le fichier est bien dans le bucket.
+ */
 function putWithProgress(url: string, file: File, onProgress: (p: number) => void) {
   return new Promise<void>((resolve, reject) => {
+    let sent = 0;
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      sent = e.loaded / e.total;
+      onProgress(sent);
+    };
+    xhr.upload.onload = () => (sent = 1);
     xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Dépôt refusé par le bucket (${xhr.status}).`)));
-    xhr.onerror = () => reject(new Error("Dépôt impossible : vérifie la configuration CORS du bucket (voir le guide de mise en prod)."));
+    xhr.onerror = () => (sent >= 0.999 ? resolve() : reject(new Error("Dépôt interrompu (connexion ?). Réessaie.")));
     xhr.send(file);
   });
 }
@@ -48,7 +60,7 @@ export function MediaSlot({
       setProgress(0);
       const { uploadUrl, path } = await api<{ uploadUrl: string; path: string }>("/api/admin/upload-url", {
         method: "POST",
-        json: { songId, kind, filename: file.name },
+        json: { songId, kind, filename: file.name, contentType: file.type || "application/octet-stream" },
       });
       await putWithProgress(uploadUrl, file, setProgress);
       setPhase("process");

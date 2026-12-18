@@ -15,7 +15,8 @@ const readerCreds = (): GcsCreds => ({ clientEmail: env.gcsClientEmail, privateK
 
 /**
  * Compte autorisé à ÉCRIRE dans le bucket (backoffice) : GCS_WRITER_CLIENT_EMAIL /
- * GCS_WRITER_PRIVATE_KEY, sinon le compte de service Firebase Admin (même projet).
+ * GCS_WRITER_PRIVATE_KEY, sinon le compte de service Firebase Admin (rôle « Administrateur
+ * des objets Storage » accordé sur le bucket mkaraksbucket, projet karaoke-433713).
  */
 export function writerCreds(): GcsCreds {
   if (process.env.GCS_WRITER_CLIENT_EMAIL && process.env.GCS_WRITER_PRIVATE_KEY) {
@@ -33,8 +34,10 @@ export function writerCreds(): GcsCreds {
 export function signGcsUrl(
   objectName: string,
   ttlSeconds = 60,
-  method: "GET" | "HEAD" | "PUT" = "GET",
+  method: "GET" | "HEAD" | "PUT" | "POST" = "GET",
   creds: GcsCreds = readerCreds(),
+  /** En-têtes x-goog-* envoyés avec la requête : ils doivent être signés. */
+  extraHeaders: Record<string, string> = {},
 ): string {
   const host = "storage.googleapis.com";
   const now = new Date();
@@ -49,14 +52,18 @@ export function signGcsUrl(
     "X-Goog-Credential": `${creds.clientEmail}/${scope}`,
     "X-Goog-Date": datetime,
     "X-Goog-Expires": String(ttlSeconds),
-    "X-Goog-SignedHeaders": "host",
+    "X-Goog-SignedHeaders": "",
   };
+  const headers: Record<string, string> = { host, ...Object.fromEntries(Object.entries(extraHeaders).map(([k, v]) => [k.toLowerCase(), v.trim()])) };
+  const headerNames = Object.keys(headers).sort();
+  query["X-Goog-SignedHeaders"] = headerNames.join(";");
   const canonicalQuery = Object.keys(query)
     .sort()
     .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`)
     .join("&");
 
-  const canonicalRequest = [method, path, canonicalQuery, `host:${host}`, "", "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const canonicalHeaders = headerNames.map((h) => `${h}:${headers[h]}`).join("\n");
+  const canonicalRequest = [method, path, canonicalQuery, canonicalHeaders, "", headerNames.join(";"), "UNSIGNED-PAYLOAD"].join("\n");
   const stringToSign = [
     "GOOG4-RSA-SHA256",
     datetime,
@@ -87,6 +94,23 @@ export async function gcsPut(objectName: string, body: Buffer, contentType = "ap
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`GCS PUT ${res.status} : ${(await res.text()).slice(0, 300)}`);
+}
+
+/**
+ * Ouvre une session d'upload REPRISABLE pour le navigateur. Démarrée avec l'en-tête
+ * Origin du backoffice, la session accepte ensuite les PUT de cette origine :
+ * aucune règle CORS n'est nécessaire sur le bucket.
+ */
+export async function gcsResumableSession(objectName: string, contentType: string, origin: string): Promise<string> {
+  const url = signGcsUrl(objectName, 600, "POST", writerCreds(), { "x-goog-resumable": "start" });
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "x-goog-resumable": "start", "Content-Type": contentType, Origin: origin },
+    cache: "no-store",
+  });
+  const location = res.headers.get("location");
+  if (res.status !== 201 || !location) throw new Error(`GCS session ${res.status} : ${(await res.text()).slice(0, 300)}`);
+  return location;
 }
 
 /** Lit un objet du bucket (côté serveur). */

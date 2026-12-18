@@ -6,17 +6,20 @@ Ordre conseillé. Les étapes marquées ⚠️ touchent la prod ou des données 
 Ajouter (voir `.env.example`) :
 - `ADMIN_EMAILS=andrianina.rabarivelo@gmail.com`
 - `GCS_SOURCE_PREFIX=file/`
-- `GCS_WRITER_CLIENT_EMAIL` / `GCS_WRITER_PRIVATE_KEY` : compte avec le rôle **Administrateur des objets Storage** sur `mkaraksbucket`
-  (ou donner ce rôle au compte Firebase Admin et laisser ces deux variables vides).
+- Écriture dans le bucket : ✅ fait le 18/12 — le compte Firebase Admin
+  (`firebase-adminsdk-fbsvc@mkaraks-d55b8`) a le rôle **Administrateur des objets Storage** sur `mkaraksbucket`.
+  `GCS_WRITER_*` reste vide.
+- Variables en **Preview** : ✅ fait le 18/12 (toutes les variables de Production sont aussi en Preview).
 - E-mail du formulaire de contact, au choix :
   - **Resend** : `RESEND_API_KEY`, `MAIL_FROM=Mkaraks <contact@mkaraks.com>` (domaine vérifié chez Resend : 3 enregistrements DNS) ;
   - **Gmail** : `GMAIL_USER=andrianina.rabarivelo@gmail.com`, `GMAIL_APP_PASSWORD` (myaccount.google.com/apppasswords, validation en 2 étapes requise).
 - `WP_URL=https://dev.mkaraks.com` (seulement le temps de l'import).
 - `WP_HEADLESS_SECRET` n'est plus utilisé.
 
-## 2. Bucket GCS (Cloud Shell)
+## 2. Bucket GCS (Cloud Shell, facultatif)
+Le dépôt depuis le backoffice passe par une session d'upload ouverte par le serveur : **aucune règle CORS n'est
+nécessaire**. La règle ci-dessous rend seulement la fin d'upload plus « propre » côté navigateur.
 ```bash
-# Autoriser le dépôt direct depuis le backoffice
 gsutil cors set gcs-cors.json gs://mkaraksbucket
 # Vérifier que tout est chiffré
 gsutil ls "gs://mkaraksbucket/enc/**" | wc -l
