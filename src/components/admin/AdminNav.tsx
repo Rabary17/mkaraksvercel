@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { MkaraksMark } from "@/components/brand/MkaraksMark";
 
 const LINKS = [
   { href: "/admin", label: "Tableau de bord", icon: "dashboard" },
@@ -20,10 +21,8 @@ export function AdminNav({ email }: { email: string }) {
     <>
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r border-sand bg-white px-4 py-6 md:flex">
         <Link href="/admin" className="mb-6 flex items-center gap-2 px-2">
-          <span className="grid size-10 place-items-center rounded-[12px] bg-ink">
-            <Icon name="mic" filled size={24} className="text-yellow" />
-          </span>
-          <span className="font-display font-extrabold">Mkaraks admin</span>
+          <MkaraksMark size={40} />
+          <span className="font-wordmark text-xl font-bold">mkaraks<span className="text-pink">.</span> admin</span>
         </Link>
         {LINKS.map((l) => (
           <Link

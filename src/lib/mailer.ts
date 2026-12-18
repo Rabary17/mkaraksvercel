@@ -149,7 +149,7 @@ export function brandedEmail({ title, body, cta, footer }: { title: string; body
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FFF8EF;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
 <tr><td style="padding:0 0 16px"><a href="${site}" style="text-decoration:none;color:#1D1033;font-weight:900;font-size:22px">
-<span style="display:inline-block;background:#1D1033;color:#FFD23F;border-radius:10px;padding:6px 10px;margin-right:8px">🎤</span>Mkaraks</a></td></tr>
+<img src="${site}/icon-192.png" width="40" height="40" alt="" style="vertical-align:middle;border:0;margin-right:8px">Mkaraks</a></td></tr>
 <tr><td style="background:#ffffff;border-radius:24px;padding:32px 28px">
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25">${escapeHtml(title)}</h1>
 <div style="font-size:16px;line-height:1.6">${body}</div>

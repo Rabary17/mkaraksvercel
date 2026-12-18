@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, Fraunces, Inter, Outfit, Unbounded } from "next/font/google";
+import { Figtree, Fraunces, Fredoka, Inter, Outfit, Unbounded } from "next/font/google";
 import "./globals.css";
 import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { KaraokePlayer } from "@/components/player/KaraokePlayer";
@@ -13,13 +13,19 @@ const fraunces = Fraunces({ subsets: ["latin"], weight: ["400", "600", "700", "8
 const outfit = Outfit({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-outfit", display: "swap" });
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-inter", display: "swap" });
 
+/** Mot-symbole « mkaraks. » du logo. */
+const fredoka = Fredoka({ subsets: ["latin"], weight: ["700"], variable: "--font-fredoka", display: "swap" });
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://mkaraks.com"),
   title: { default: "Mkaraks – Karaoké 100% malagasy", template: "%s – Mkaraks" },
   description: "Chante tes chansons malagasy préférées en karaoké, même sans connexion.",
   applicationName: "Mkaraks",
   appleWebApp: { capable: true, title: "Mkaraks", statusBarStyle: "default" },
-  icons: { apple: "/apple-touch-icon.png" },
+  icons: {
+    icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon.svg", type: "image/svg+xml" }],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -31,7 +37,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="mg" className={`${unbounded.variable} ${figtree.variable} ${fraunces.variable} ${outfit.variable} ${inter.variable}`}>
+    <html lang="mg" className={`${unbounded.variable} ${figtree.variable} ${fraunces.variable} ${outfit.variable} ${inter.variable} ${fredoka.variable}`}>
       <head>
         {/* Icônes de la maquette (Material Symbols Rounded) */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}

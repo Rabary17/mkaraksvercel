@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Blobs";
+import { MkaraksMark } from "@/components/brand/MkaraksMark";
 import { useUser } from "@/components/providers/UserProvider";
 import { useLibrary } from "@/components/providers/LibraryProvider";
 import { PLAYLIST_BG } from "@/components/library/playlist-colors";
@@ -48,8 +49,8 @@ export function NavRail() {
   const isActive = useActive();
   return (
     <nav className="fixed inset-y-0 left-0 z-50 hidden w-[96px] flex-col items-center gap-2 border-r border-sand bg-cream py-6 md:flex lg:hidden" aria-label="Navigation principale">
-      <Link href="/" aria-label="Accueil Mkaraks" className="mb-4 grid size-12 place-items-center rounded-[14px] bg-ink">
-        <Icon name="mic" filled size={28} className="text-yellow" />
+      <Link href="/" aria-label="Accueil Mkaraks" className="mb-4 grid size-14 place-items-center">
+        <MkaraksMark size={52} />
       </Link>
       {NAV.map((n) => {
         const active = isActive(n.href);

@@ -1,3 +1,5 @@
+import { MkaraksLogo } from "@/components/brand/MkaraksMark";
+
 /** Formes colorées de l'écran de connexion de la maquette. */
 export function Blobs({ className = "" }: { className?: string }) {
   return (
@@ -9,17 +11,7 @@ export function Blobs({ className = "" }: { className?: string }) {
   );
 }
 
+/** Logo Mkaraks : mascotte + mot-symbole « mkaraks. » (Fredoka). */
 export function Logo({ size = "md", onDark }: { size?: "sm" | "md" | "lg"; onDark?: boolean }) {
-  const box = { sm: "size-9 rounded-[11px]", md: "size-12 rounded-[14px]", lg: "size-14 rounded-[16px]" }[size];
-  const text = { sm: "text-xl", md: "text-[28px]", lg: "text-4xl" }[size];
-  return (
-    <span className="inline-flex items-center gap-3">
-      <span className={`grid place-items-center bg-ink ${box} ${onDark ? "ring-2 ring-white/20" : ""}`}>
-        <span className="material-symbols-rounded filled text-yellow" style={{ fontSize: size === "sm" ? 20 : 28 }}>
-          mic
-        </span>
-      </span>
-      <span className={`font-display font-extrabold tracking-tight ${text} ${onDark ? "text-white" : "text-ink"}`}>Mkaraks</span>
-    </span>
-  );
+  return <MkaraksLogo size={{ sm: 36, md: 48, lg: 60 }[size]} dark={onDark} />;
 }

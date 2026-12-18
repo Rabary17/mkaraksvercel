@@ -21,6 +21,7 @@
   --color-peach: #ffb36b;
 
   --font-display: var(--font-unbounded), system-ui, sans-serif;
+  --font-wordmark: var(--font-fredoka), system-ui, sans-serif;
   --font-sans: var(--font-figtree), system-ui, sans-serif;
 
   --radius-card: 20px;
@@ -360,4 +361,18 @@ html {
     transition: none !important;
     animation: none !important;
   }
+}
+@keyframes mk-spin { to { transform: rotate(360deg); } }
+@keyframes mk-sing { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes mk-pulse { from { transform: scale(0.7); opacity: 0.9; } to { transform: scale(1.3); opacity: 0; } }
+@keyframes mk-bar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+@keyframes mk-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-6px) rotate(4deg); } }
+.mk-ring { animation: mk-spin 1s linear infinite; }
+.mk-sing { animation: mk-sing 0.8s ease-in-out infinite; }
+.mk-wave { opacity: 0.35; animation: mk-pulse 1.6s ease-out infinite; }
+.mk-wave2 { animation-delay: 0.8s; }
+.mk-bar { transform-origin: 50% 100%; animation: mk-bar 0.9s ease-in-out infinite; }
+.mk-bob { animation: mk-bob 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .mk-ring, .mk-sing, .mk-wave, .mk-bar, .mk-bob { animation: none; }
 }
