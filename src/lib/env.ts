@@ -7,12 +7,6 @@ function required(name: string): string {
 }
 
 export const env = {
-  get wpUrl() {
-    return required("WP_URL").replace(/\/$/, "");
-  },
-  get wpSecret() {
-    return required("WP_HEADLESS_SECRET");
-  },
   get revalidateSecret() {
     return required("REVALIDATE_SECRET");
   },

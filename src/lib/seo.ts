@@ -1,5 +1,5 @@
 import type { Artist, Song } from "./types";
-import { songUrl } from "./wp";
+import { songUrl } from "./catalogue";
 
 /**
  * Données structurées schema.org.

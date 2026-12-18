@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getAllArtistPaths, getAllSongPaths } from "@/lib/wp";
+import { getAllArtistPaths, getAllSongPaths } from "@/lib/catalogue";
 import { absolute } from "@/lib/seo";
 
 /**

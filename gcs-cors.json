@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://mkaraks.com", "https://www.mkaraks.com", "https://mkaraksvercel.vercel.app", "http://localhost:3000"],
+    "method": ["PUT"],
+    "responseHeader": ["Content-Type"],
+    "maxAgeSeconds": 3600
+  }
+]

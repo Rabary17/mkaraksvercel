@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUid } from "@/lib/firebase-session";
-import { getSongById } from "@/lib/wp";
+import { getSongById } from "@/lib/catalogue";
 import { gcsGeneration } from "@/lib/gcs";
 import { deriveFileKey, encryptedObjectName, mediaVersion, safeObjectPath } from "@/lib/media-keys";
 import { env } from "@/lib/env";

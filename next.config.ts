@@ -16,7 +16,11 @@ const nextConfig: NextConfig = {
   // firebase-admin (via jwks-rsa -> jose) casse si webpack l'empaquette : l'ESM
   // de jose se mélange avec le require() CommonJS de jwks-rsa. Laisser Node
   // le charger nativement au runtime plutôt que de le bundler.
-  serverExternalPackages: ["firebase-admin"],
+  serverExternalPackages: ["firebase-admin", "ffmpeg-static"],
+  // Binaire ffmpeg embarqué dans la fonction qui traite les fichiers déposés dans /admin.
+  outputFileTracingIncludes: {
+    "/api/admin/process": ["./node_modules/ffmpeg-static/ffmpeg"],
+  },
   async headers() {
     return [
       {

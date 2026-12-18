@@ -10,7 +10,11 @@ export type KaraokeBg = "violet" | "dark";
 export interface Prefs {
   wifiOnly: boolean;
   showChords: boolean;
-  lyricsDelay: number; // secondes de retard du surlignage des paroles
+  /**
+   * Ajustement fin de la synchro (s) : positif = surlignage plus tard, négatif = plus tôt.
+   * Remplace l'ancien « lyricsDelay », calibré pour l'horloge saccadée d'avant.
+   */
+  lyricsSync: number;
   titleFont: TitleFont;
   lyricsFont: LyricsFont;
   lyricsSize: LyricsSize;
@@ -23,7 +27,7 @@ const RESUME_KEY = "mk:resume";
 const DEFAULTS: Prefs = {
   wifiOnly: true,
   showChords: true,
-  lyricsDelay: 0.1,
+  lyricsSync: 0,
   titleFont: "unbounded",
   lyricsFont: "figtree",
   lyricsSize: "normal",

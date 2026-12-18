@@ -8,7 +8,9 @@ import {
   signOut,
   updateProfile,
   GoogleAuthProvider,
+  FacebookAuthProvider,
   signInWithPopup,
+  fetchSignInMethodsForEmail,
   onAuthStateChanged,
   User,
 } from "firebase/auth";
@@ -86,19 +88,40 @@ export function useAuth() {
     }
   }, []);
 
-  const loginWithGoogle = useCallback(async () => {
+  /** Google ou Facebook, en fenêtre surgissante (fonctionne aussi sur mobile). */
+  const loginWithProvider = useCallback(async (which: "google" | "facebook") => {
     setError(null);
     setLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
+      const provider = which === "google" ? new GoogleAuthProvider() : new FacebookAuthProvider();
+      if (provider instanceof FacebookAuthProvider) provider.addScope("email");
+      else provider.setCustomParameters({ prompt: "select_account" });
       await signInWithPopup(auth, provider);
     } catch (err) {
-      const firebaseErr = err as FirebaseError;
-      setError(firebaseErr.message || "Erreur lors de la connexion Google.");
+      const e = err as FirebaseError & { customData?: { email?: string } };
+      if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") {
+        // Fenêtre fermée par l'utilisateur : pas une erreur.
+      } else if (e.code === "auth/account-exists-with-different-credential") {
+        // L'e-mail du compte Facebook a déjà un compte (Google ou mot de passe) :
+        // on indique la bonne méthode plutôt qu'un message technique.
+        const email = e.customData?.email;
+        const methods = email ? await fetchSignInMethodsForEmail(auth, email).catch(() => []) : [];
+        const via = methods.includes("google.com") ? "Google" : methods.includes("password") ? "ton e-mail et ton mot de passe" : "ta méthode habituelle";
+        setError(`Un compte existe déjà avec cet e-mail. Connecte-toi avec ${via}.`);
+      } else if (e.code === "auth/popup-blocked") {
+        setError("La fenêtre de connexion a été bloquée par le navigateur. Autorise les fenêtres surgissantes et réessaie.");
+      } else if (e.code === "auth/operation-not-allowed") {
+        setError(`La connexion ${which === "google" ? "Google" : "Facebook"} n'est pas encore activée.`);
+      } else {
+        setError(e.message || "Erreur lors de la connexion.");
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const loginWithGoogle = useCallback(() => loginWithProvider("google"), [loginWithProvider]);
+  const loginWithFacebook = useCallback(() => loginWithProvider("facebook"), [loginWithProvider]);
 
   const logout = useCallback(async () => {
     setError(null);
@@ -111,5 +134,5 @@ export function useAuth() {
     }
   }, []);
 
-  return { user, loading, error, login, register, loginWithGoogle, logout };
+  return { user, loading, error, login, register, loginWithGoogle, loginWithFacebook, logout };
 }

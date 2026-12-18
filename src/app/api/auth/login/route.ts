@@ -21,14 +21,28 @@ export async function POST(req: Request) {
 
     // Première connexion (inscription email/mdp ou Google) : le document
     // Firestore n'existe pas encore, on le crée à partir du token décodé.
+    // Fiche utilisateur tenue à jour à chaque connexion : c'est elle que liste /admin/utilisateurs.
+    const provider = (decodedToken.firebase?.sign_in_provider as string | undefined) ?? "password";
+    const now = Date.now();
     if (!user) {
       user = {
         id: uid,
         email: decodedToken.email || "",
         name: decodedToken.name || "",
-        createdAt: Date.now(),
+        photo: decodedToken.picture || null,
+        providers: [provider],
+        createdAt: now,
+        lastLoginAt: now,
       };
       await userRef.set(user);
+    } else {
+      const providers = Array.from(new Set([...((user.providers as string[] | undefined) ?? []), provider]));
+      const patch: Record<string, unknown> = { lastLoginAt: now, providers };
+      if (!user.name && decodedToken.name) patch.name = decodedToken.name;
+      if (!user.email && decodedToken.email) patch.email = decodedToken.email;
+      if (decodedToken.picture) patch.photo = decodedToken.picture;
+      await userRef.set(patch, { merge: true });
+      user = { ...user, ...patch };
     }
 
     const sessionCookie = await adminAuth.createSessionCookie(body.idToken, {

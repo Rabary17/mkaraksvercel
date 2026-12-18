@@ -1,0 +1,61 @@
+# Mise en prod de Mkaraks sur mkaraks.com
+
+Ordre conseillé. Les étapes marquées ⚠️ touchent la prod ou des données : à faire dans cet ordre.
+
+## 1. Variables Vercel (projet `mkaraksvercel`)
+Ajouter (voir `.env.example`) :
+- `ADMIN_EMAILS=andrianina.rabarivelo@gmail.com`
+- `GCS_SOURCE_PREFIX=file/`
+- `GCS_WRITER_CLIENT_EMAIL` / `GCS_WRITER_PRIVATE_KEY` : compte avec le rôle **Administrateur des objets Storage** sur `mkaraksbucket`
+  (ou donner ce rôle au compte Firebase Admin et laisser ces deux variables vides).
+- E-mail du formulaire de contact, au choix :
+  - **Resend** : `RESEND_API_KEY`, `MAIL_FROM=Mkaraks <contact@mkaraks.com>` (domaine vérifié chez Resend : 3 enregistrements DNS) ;
+  - **Gmail** : `GMAIL_USER=andrianina.rabarivelo@gmail.com`, `GMAIL_APP_PASSWORD` (myaccount.google.com/apppasswords, validation en 2 étapes requise).
+- `WP_URL=https://dev.mkaraks.com` (seulement le temps de l'import).
+- `WP_HEADLESS_SECRET` n'est plus utilisé.
+
+## 2. Bucket GCS (Cloud Shell)
+```bash
+# Autoriser le dépôt direct depuis le backoffice
+gsutil cors set gcs-cors.json gs://mkaraksbucket
+# Vérifier que tout est chiffré
+gsutil ls "gs://mkaraksbucket/enc/**" | wc -l
+gsutil ls "gs://mkaraksbucket/file/**" | wc -l
+```
+
+## 3. Firebase Console
+- **Authentication → Sign-in method** : Google ✅ (déjà), activer **Facebook** avec l'App ID et l'App Secret Meta.
+- **Authentication → Settings → Authorized domains** : ajouter `mkaraks.com`, `www.mkaraks.com` et l'adresse de la
+  preview de branche (`mkaraksvercel-git-feat-backoffice-prod-….vercel.app`, affichée par Vercel) pour pouvoir se
+  connecter au backoffice de la preview.
+- **Firestore → Règles** : publier `firestore.rules` (tout accès client refusé ; le site passe par le SDK Admin).
+
+## 4. Meta for Developers (connexion Facebook)
+1. developers.facebook.com → Créer une app → cas d'usage « Authentifier et demander des données aux utilisateurs avec Facebook Login ».
+2. Paramètres → Général : domaine `mkaraks.com`, URL de politique de confidentialité, catégorie.
+3. Facebook Login → Paramètres → **URI de redirection OAuth valides** : l'URL donnée par Firebase
+   (`https://mkaraks-d55b8.firebaseapp.com/__/auth/handler`).
+4. Copier App ID + App Secret dans Firebase (étape 3), puis passer l'app Meta en mode **Live**.
+
+## 5. Importer le catalogue AVANT de fusionner ⚠️
+Le nouveau code lit Firestore : fusionné dans `main` avant l'import, le site afficherait un catalogue vide.
+1. Pousser la branche `feat/backoffice-prod` : Vercel crée une **preview** (mêmes variables, même Firestore).
+2. Sur la preview, se connecter avec Google (compte admin) → `/admin/import` → **Lancer l'import** (5-10 min, onglet ouvert).
+   Les paroles sont nettoyées au passage (Ref, Couplet, x2, serasera…). `/admin/paroles` permet de repasser le nettoyage.
+3. Vérifier sur la preview : accueil, une page chanson, une page artiste, la recherche, un karaoké qui se lance,
+   le formulaire de contact, l'ajout d'un karaoké de test dans `/admin/karaokes/nouveau`.
+4. Programmer « Les 5 de la semaine » dans `/admin/semaine`.
+5. Fusionner dans `main`.
+
+## 6. Domaine ⚠️
+1. Vercel → Settings → Domains : ajouter `mkaraks.com` (+ `www.mkaraks.com` redirigé vers `mkaraks.com`).
+2. Chez le registrar : `A @ 76.76.21.21` et `CNAME www cname.vercel-dns.com` (valeurs exactes affichées par Vercel).
+3. `NEXT_PUBLIC_SITE_URL=https://mkaraks.com` (déjà) : l'indexation s'ouvre d'elle-même sur ce domaine.
+4. Search Console : soumettre `https://mkaraks.com/sitemap.xml`.
+
+## 7. Après la bascule ⚠️
+- Retirer l'accès public (`allUsers`) du bucket : sinon les originaux `file/` restent téléchargeables en clair.
+  ```bash
+  gsutil iam ch -d allUsers:objectViewer gs://mkaraksbucket
+  ```
+- Supprimer `WP_URL` de Vercel et éteindre WordPress quand tout est vérifié.

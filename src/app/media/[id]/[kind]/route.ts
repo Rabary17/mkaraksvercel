@@ -1,5 +1,5 @@
 import { getUid } from "@/lib/firebase-session";
-import { getSongById } from "@/lib/wp";
+import { getSongById } from "@/lib/catalogue";
 import { signGcsUrl } from "@/lib/gcs";
 import { encryptedObjectName, safeObjectPath } from "@/lib/media-keys";
 import { MEDIA_KINDS, type MediaKind } from "@/lib/types";

@@ -1,0 +1,77 @@
+import Link from "next/link";
+import { adminDb } from "@/lib/firebase-admin";
+import { getCatalogueCounts } from "@/lib/catalogue";
+import { getWeekly } from "@/lib/weekly";
+import { Icon } from "@/components/ui/Icon";
+
+async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    console.error("[admin]", e);
+    return fallback;
+  }
+}
+
+export default async function AdminHome() {
+  const [counts, users, unread, weekly] = await Promise.all([
+    safe(getCatalogueCounts(), { jouables: 0, total: 0 }),
+    safe(adminDb.collection("users").count().get().then((s) => s.data().count), 0),
+    safe(adminDb.collection("contactMessages").where("read", "==", false).count().get().then((s) => s.data().count), 0),
+    safe(getWeekly(), null),
+  ]);
+
+  const cards = [
+    { href: "/admin/karaokes", icon: "mic", label: "Karaokés jouables", value: counts.jouables, bg: "bg-pink text-white" },
+    { href: "/admin/karaokes", icon: "lyrics", label: "Titres au catalogue", value: counts.total, bg: "bg-yellow" },
+    { href: "/admin/utilisateurs", icon: "group", label: "Comptes", value: users, bg: "bg-teal" },
+    { href: "/admin/messages", icon: "mail", label: "Messages non lus", value: unread, bg: "bg-lilac" },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="h-display text-3xl md:text-4xl">Tableau de bord</h1>
+        <Link href="/admin/karaokes/nouveau" className="btn-primary h-12 px-6 text-base">
+          <Icon name="add" size={22} /> Ajouter un karaoké
+        </Link>
+      </header>
+
+      {counts.total === 0 && (
+        <Link href="/admin/import" className="flex items-center gap-3 rounded-2xl bg-ink p-5 font-bold text-white">
+          <Icon name="cloud_download" /> Le catalogue Firestore est vide : lance l’import depuis WordPress.
+        </Link>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+        {cards.map((c) => (
+          <Link key={c.label} href={c.href} className={`rounded-[22px] p-5 transition hover:-translate-y-0.5 hover:shadow-lg ${c.bg}`}>
+            <Icon name={c.icon} size={28} />
+            <p className="mt-3 font-display text-3xl font-extrabold tabular-nums">{c.value.toLocaleString("fr-FR")}</p>
+            <p className="text-sm font-bold opacity-80">{c.label}</p>
+          </Link>
+        ))}
+      </div>
+
+      {weekly && (
+        <section className="card p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="h-section">
+              {weekly.title} <span className="text-sm font-semibold text-muted">· {weekly.weekId} · {weekly.source}</span>
+            </h2>
+            <Link href="/admin/semaine" className="font-bold text-pink">Programmer</Link>
+          </div>
+          <ol className="space-y-2">
+            {weekly.songs.map((s, i) => (
+              <li key={s.songId} className="flex items-center gap-3">
+                <span className="grid size-8 place-items-center rounded-full bg-sand font-extrabold">{i + 1}</span>
+                <span className="font-bold">{s.title}</span>
+                <span className="text-muted">{s.artist}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </div>
+  );
+}

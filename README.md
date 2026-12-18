@@ -1,19 +1,20 @@
-# Mkaraks Web — Next.js + WordPress headless + PWA hors ligne
+# Mkaraks Web — Next.js + Firebase + bucket GCS chiffré (PWA hors ligne)
 
 ## Architecture
 
 ```
 Navigateur ─► Vercel (Next.js)
-               ├─ pages ISR : /, /artistes, /artiste/[slug], /artist/[artiste]/[chanson]
-               ├─ /api/auth/*                → vérifie les identifiants auprès de WordPress, pose un cookie httpOnly signé
+               ├─ pages : /, /artistes, /artiste/[slug], /artist/[artiste]/[chanson], /contact
+               ├─ /admin/*                   → backoffice (karaokés, 5 de la semaine, utilisateurs, messages, paroles)
+               ├─ /api/auth/*                → session Firebase (Google, Facebook, e-mail) en cookie httpOnly
                ├─ /api/songs/[id]/manifest   → clés AES des 3 fichiers (connectés uniquement)
                ├─ /media/[id]/[type]         → proxy streamé du bucket PRIVÉ (fichiers chiffrés)
-               └─ /api/revalidate            → appelé par WordPress à chaque modification
-WordPress ─► contenu + comptes (plugin wordpress/mkaraks-headless.php)
-GCS privé ─► enc/<chemin>.enc (AES-256-GCM), lisible uniquement par le compte de service de Vercel
+               └─ /api/contact               → message enregistré + e-mail (Resend ou Gmail)
+Firestore  ─► songs/{id}, artists/{slug}, users/{uid}/…, weekly/{2026-W51}, contactMessages
+GCS privé  ─► file/<chemin> (originaux) → enc/<chemin>.enc (AES-256-GCM), traités automatiquement depuis /admin
 ```
 
-Le navigateur ne voit jamais `storage.googleapis.com`. Ce qu'il télécharge depuis `/media` est chiffré. La clé n'est remise qu'à une session valide.
+WordPress ne sert plus qu'à l'import initial du catalogue (`/admin/import`). Mise en prod : voir **MISE-EN-PROD.md**.
 
 ## Design (maquette mobile validée → tablette / desktop)
 - Tokens dans `src/app/globals.css` (`@theme`) : crème `#FFF8EF`, encre `#1D1033`, rose `#FF2E7E` (bouton à relief `#C8155C`), jaune, turquoise, lilas… Polices Unbounded (titres) + Figtree (texte), icônes Material Symbols Rounded.

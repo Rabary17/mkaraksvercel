@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
-import { getSong, songUrl, toLite } from "@/lib/wp";
+import { getSong, songUrl, toLite } from "@/lib/catalogue";
 import { SongPageActions } from "@/components/library/SongPageActions";
 import { LetterTile } from "@/components/ui/LetterTile";
 import { Icon } from "@/components/ui/Icon";
@@ -66,7 +66,7 @@ export default async function SongPage({ params }: Params) {
         <SongPageActions song={lite} />
       </div>
 
-      {/* Paroles en texte : indexées par Google, contenu venant de l'éditeur WordPress */}
+      {/* Paroles en texte : indexées par Google, contenu venant du backoffice */}
       {song.lyricsHtml && (
         <section className="card p-6 md:p-10">
           <h2 className="h-section mb-5">Paroles</h2>

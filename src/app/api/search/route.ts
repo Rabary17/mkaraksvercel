@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { searchIndex } from "@/lib/search-index";
-import { getSearchIndex } from "@/lib/wp";
+import { getSearchIndex } from "@/lib/catalogue";
 
 /** Recherche floue (tolère les fautes de frappe) dans les titres et les noms d'artistes. */
 export async function GET(req: Request) {

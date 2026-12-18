@@ -18,8 +18,8 @@ function parsePrefs(raw: unknown): Record<string, boolean | number | string> | n
   const out: Record<string, boolean | number | string> = {};
   if (typeof r.wifiOnly === "boolean") out.wifiOnly = r.wifiOnly;
   if (typeof r.showChords === "boolean") out.showChords = r.showChords;
-  if (typeof r.lyricsDelay === "number" && Number.isFinite(r.lyricsDelay)) {
-    out.lyricsDelay = Math.min(1.9, Math.max(0.1, Math.round(r.lyricsDelay * 10) / 10));
+  if (typeof r.lyricsSync === "number" && Number.isFinite(r.lyricsSync)) {
+    out.lyricsSync = Math.min(1.5, Math.max(-1.5, Math.round(r.lyricsSync * 20) / 20));
   }
   if (typeof r.titleFont === "string" && TITLE_FONTS.includes(r.titleFont)) out.titleFont = r.titleFont;
   if (typeof r.lyricsFont === "string" && LYRICS_FONTS.includes(r.lyricsFont)) out.lyricsFont = r.lyricsFont;

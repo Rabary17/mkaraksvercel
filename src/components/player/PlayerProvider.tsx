@@ -37,7 +37,16 @@ interface PlayerState {
   prev: () => void;
   seek: (ratio: number) => void;
   setPitch: (semitones: number) => void;
+  /**
+   * Position AUDIBLE en secondes, lissée à la milliseconde : à lire dans une
+   * boucle requestAnimationFrame. `time` (état React) n'est rafraîchi que ~8 fois
+   * par seconde pour l'interface ; le surlignage des paroles ne doit jamais en dépendre.
+   */
+  getTime: () => number;
 }
+
+/** Taille du tampon de SoundTouch : ~0,37 s à 44,1 kHz. */
+const BUFFER = 16384;
 
 const PlayerCtx = createContext<PlayerState | null>(null);
 
@@ -53,6 +62,50 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const shifter = useRef<PitchShifterT | null>(null);
   const loadToken = useRef(0);
   const pitchRef = useRef(0);
+
+  /* ---------------- Horloge lissée ----------------
+   * SoundTouch ne publie sa position qu'une fois par tampon (~3 fois/s), et cette
+   * position est celle du son CALCULÉ, pas du son ENTENDU : le tampon produit
+   * part après celui en cours de lecture (double tampon du ScriptProcessor),
+   * puis traverse la latence de la sortie audio (Bluetooth : 150 ms et plus).
+   * On ancre donc chaque annonce sur l'horloge du navigateur et on interpole :
+   *   entendu = position − 2 tampons − latence de sortie + temps écoulé
+   */
+  const anchor = useRef<{ pos: number; at: number } | null>(null);
+  const frozen = useRef(0); // position affichée quand on n'avance pas (pause, chargement)
+  const lastOut = useRef(0);
+  const running = useRef(false);
+  const bufferSec = useRef(BUFFER / 44100);
+
+  const audibleNow = useCallback((): number => {
+    const a = anchor.current;
+    if (!running.current || !a) return frozen.current;
+    const ctx = audioCtx.current;
+    const latency = (ctx?.outputLatency || 0) + (ctx?.baseLatency || 0);
+    const elapsed = Math.min((performance.now() - a.at) / 1000, bufferSec.current * 1.5); // pas d'emballement si les annonces s'arrêtent
+    return Math.max(0, a.pos - 2 * bufferSec.current - latency + elapsed);
+  }, []);
+
+  const getTime = useCallback((): number => {
+    const t = audibleNow();
+    // Jamais de recul visible pour un petit écart (gigue des annonces) ; un grand
+    // écart (saut dans le titre) est suivi immédiatement.
+    if (running.current && t < lastOut.current && lastOut.current - t < 0.6) return lastOut.current;
+    lastOut.current = t;
+    return t;
+  }, [audibleNow]);
+
+  /**
+   * Recale l'horloge sur une position connue (saut, reprise). Le son repart
+   * environ un tampon plus tard : l'horloge reste figée sur `pos` jusque-là (voir
+   * la garde anti-recul de getTime), puis la première annonce prend le relais.
+   */
+  const resetClock = useCallback((pos: number) => {
+    frozen.current = pos;
+    lastOut.current = pos;
+    const latency = (audioCtx.current?.outputLatency || 0) + (audioCtx.current?.baseLatency || 0);
+    anchor.current = { pos: pos + bufferSec.current + latency, at: performance.now() };
+  }, []);
 
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [index, setIndex] = useState(-1);
@@ -76,9 +129,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       s.disconnect();
     }
     shifter.current = null;
+    running.current = false;
   }, []);
 
   useEffect(() => stopCurrent, [stopCurrent]);
+
+  // Temps pour l'interface (barre de progression, minutage) : 5 rafraîchissements/s.
+  useEffect(() => {
+    if (status !== "playing") return;
+    const id = window.setInterval(() => setTime(getTime()), 200);
+    return () => window.clearInterval(id);
+  }, [status, getTime]);
 
   // Mémorise la position pour la carte « Reprendre » (toutes les ~5 s).
   const lastSaved = useRef(0);
@@ -99,6 +160,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setLyrics([]);
       setChords([]);
       lastSaved.current = 0;
+      anchor.current = null;
+      frozen.current = 0;
+      lastOut.current = 0;
 
       try {
         audioCtx.current ??= new AudioContext();
@@ -125,19 +189,26 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const { PitchShifter } = await import("soundtouchjs");
         const s = new PitchShifter(audioCtx.current, decoded, 16384, () => {
           if (shifter.current !== s) return;
+          running.current = false;
+          frozen.current = s.duration;
           setStatus("paused");
           setEnded(token); // l'effet plus bas enchaîne sur le titre suivant
         });
         s.pitchSemitones = pitchRef.current;
+        bufferSec.current = BUFFER / audioCtx.current.sampleRate;
         s.on("play", (d) => {
-          if (shifter.current === s) setTime(d.timePlayed);
+          if (shifter.current !== s) return;
+          anchor.current = { pos: d.timePlayed, at: performance.now() };
         });
         shifter.current = s;
         setLyrics(lyr);
         setChords(chd);
         setKeyName(manifest.keyName);
         setDuration(s.duration);
-        if (startAt > 0 && startAt < s.duration - 2) s.percentagePlayed = startAt / s.duration;
+        const from = startAt > 0 && startAt < s.duration - 2 ? startAt : 0;
+        if (from) s.percentagePlayed = from / s.duration;
+        resetClock(from);
+        running.current = true;
         s.connect(gain.current);
         setStatus("playing");
       } catch (e) {
@@ -150,7 +221,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [stopCurrent],
+    [stopCurrent, resetClock],
   );
 
   // Enchaînement automatique à la fin d'un titre.
@@ -178,23 +249,35 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const s = shifter.current;
     if (!s || !gain.current) return;
     if (status === "playing") {
+      // Les tampons déjà calculés mais pas encore entendus sont perdus à la
+      // déconnexion : on recule la source jusqu'au son réellement entendu, sinon
+      // la reprise sauterait ~0,7 s de chanson.
+      const heard = getTime();
       s.disconnect();
+      running.current = false;
+      frozen.current = heard;
+      s.percentagePlayed = Math.min(1, heard / s.duration);
+      setTime(heard);
       setStatus("paused");
     } else {
       void audioCtx.current?.resume();
+      resetClock(frozen.current);
+      running.current = true;
       s.connect(gain.current);
       setStatus("playing");
     }
-  }, [status]);
+  }, [status, getTime, resetClock]);
 
   const stop = useCallback(() => {
     const s = shifter.current;
     if (!s) return;
     s.disconnect();
     s.percentagePlayed = 0;
+    running.current = false;
+    resetClock(0);
     setTime(0);
     setStatus("paused");
-  }, []);
+  }, [resetClock]);
 
   const go = useCallback(
     (delta: number) => {
@@ -209,9 +292,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const seek = useCallback((ratio: number) => {
     const s = shifter.current;
     if (!s) return;
-    s.percentagePlayed = Math.min(1, Math.max(0, ratio));
-    setTime(s.duration * ratio);
-  }, []);
+    const r = Math.min(1, Math.max(0, ratio));
+    s.percentagePlayed = r;
+    const wasRunning = running.current;
+    resetClock(s.duration * r);
+    running.current = wasRunning;
+    setTime(s.duration * r);
+  }, [resetClock]);
 
   const setPitch = useCallback((semitones: number) => {
     const v = Math.max(-6, Math.min(6, semitones));
@@ -243,6 +330,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         prev: () => go(-1),
         seek,
         setPitch,
+        getTime,
       }}
     >
       {children}

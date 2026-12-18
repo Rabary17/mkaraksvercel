@@ -1,4 +1,4 @@
-import { getArtists } from "@/lib/wp";
+import { getArtists } from "@/lib/catalogue";
 import { ArtistCard } from "@/components/library/ArtistCard";
 import { Pager } from "@/components/ui/Pager";
 

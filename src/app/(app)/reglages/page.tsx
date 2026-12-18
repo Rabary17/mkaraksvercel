@@ -126,15 +126,15 @@ export default function SettingsPage() {
             />
           ))}
         </Option>
-        <Option label={`Décalage des paroles : ${p.lyricsDelay.toFixed(1)} s`}>
+        <Option label={`Synchro des paroles : ${p.lyricsSync > 0 ? "+" : ""}${p.lyricsSync.toFixed(2)} s ${p.lyricsSync > 0 ? "(plus tard)" : p.lyricsSync < 0 ? "(plus tôt)" : ""}`}>
           <input
             type="range"
-            min={0.1}
-            max={1.9}
-            step={0.1}
-            value={p.lyricsDelay}
-            onChange={(e) => update({ lyricsDelay: Number(e.target.value) })}
-            aria-label="Décalage des paroles"
+            min={-1}
+            max={1}
+            step={0.05}
+            value={p.lyricsSync}
+            onChange={(e) => update({ lyricsSync: Number(e.target.value) })}
+            aria-label="Synchro des paroles"
             className="w-full max-w-md accent-pink"
           />
         </Option>
