@@ -6,6 +6,8 @@ Ordre conseillé. Les étapes marquées ⚠️ touchent la prod ou des données 
 Ajouter (voir `.env.example`) :
 - `ADMIN_EMAILS=andrianina.rabarivelo@gmail.com`
 - `GCS_SOURCE_PREFIX=file/`
+- **Firebase en offre Blaze** (paiement à l'usage, quelques centimes/mois) : l'offre gratuite plafonne à 20 000 écritures
+  et 50 000 lectures par jour, ce que l'import seul consomme presque entièrement.
 - Écriture dans le bucket : ✅ fait le 18/12 — le compte Firebase Admin
   (`firebase-adminsdk-fbsvc@mkaraks-d55b8`) a le rôle **Administrateur des objets Storage** sur `mkaraksbucket`.
   `GCS_WRITER_*` reste vide.
@@ -63,6 +65,13 @@ Une fois `mkaraks.com` servi par Vercel :
 2. Vercel : `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=mkaraks.com`, puis redéployer (le code relaie déjà `/__/auth/*`).
 3. Facultatif : Google Auth Platform → Branding → nom « Mkaraks », logo, pages d'accueil / confidentialité sur mkaraks.com,
    puis « Vérifier le branding » : le nom et le logo n'apparaissent qu'après validation par Google.
+
+## 6 ter. E-mails de compte (mot de passe oublié, validation) au design Mkaraks
+Firebase → Authentication → Modèles :
+- Langue du modèle : **français** ; nom de l'expéditeur : **Mkaraks** ; adresse de réponse : la tienne.
+- « Personnaliser l'URL d'action » : `https://mkaraks.com/compte/action` (page du site, au design Mkaraks,
+  qui gère la réinitialisation et la validation d'adresse).
+- Facultatif : « Personnaliser le domaine » pour envoyer depuis `noreply@mkaraks.com` (enregistrements DNS).
 
 ## 7. Après la bascule ⚠️
 - Retirer l'accès public (`allUsers`) du bucket : sinon les originaux `file/` restent téléchargeables en clair.

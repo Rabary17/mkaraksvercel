@@ -18,6 +18,9 @@ const firebaseConfig = {
 /** Créé au premier appel (navigateur) : le prérendu des pages ne touche jamais Firebase. */
 let auth: Auth | null = null;
 export function clientAuth(): Auth {
-  auth ??= getAuth(getApps().length ? getApp() : initializeApp(firebaseConfig));
+  if (!auth) {
+    auth = getAuth(getApps().length ? getApp() : initializeApp(firebaseConfig));
+    auth.languageCode = "fr"; // e-mails Firebase (mot de passe, validation) en français
+  }
   return auth;
 }

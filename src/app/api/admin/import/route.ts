@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { adminGuard } from "@/lib/admin";
 import { importArtistsPage, importSongsPage } from "@/lib/wp-import";
-import { invalidateFullCatalogue } from "@/lib/catalogue";
+import { rebuildCatalogueIndex } from "@/lib/catalogue";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,8 +14,9 @@ export async function POST(req: Request) {
   const { what, page } = (await req.json().catch(() => ({}))) as { what?: string; page?: number };
   try {
     if (what === "done") {
+      // Une seule relecture complète de Firestore, pour (re)créer l'index du bucket.
+      await rebuildCatalogueIndex();
       ["songs", "artists", "weekly"].forEach((t) => revalidateTag(t));
-      invalidateFullCatalogue();
       revalidatePath("/sitemap.xml");
       return NextResponse.json({ ok: true });
     }

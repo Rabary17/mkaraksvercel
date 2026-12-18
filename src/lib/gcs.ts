@@ -115,7 +115,15 @@ export async function gcsResumableSession(objectName: string, contentType: strin
 
 /** Lit un objet du bucket (côté serveur). */
 export async function gcsGet(objectName: string): Promise<Buffer> {
+  const buf = await gcsGetMaybe(objectName);
+  if (!buf) throw new Error(`GCS GET 404 sur ${objectName}`);
+  return buf;
+}
+
+/** Comme gcsGet, mais null si l'objet n'existe pas. */
+export async function gcsGetMaybe(objectName: string): Promise<Buffer | null> {
   const res = await fetch(signGcsUrl(objectName, 120, "GET", writerCreds()), { cache: "no-store" });
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error(`GCS GET ${res.status} sur ${objectName}`);
   return Buffer.from(await res.arrayBuffer());
 }

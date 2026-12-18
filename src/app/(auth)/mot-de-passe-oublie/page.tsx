@@ -17,7 +17,9 @@ export default function ResetPasswordPage() {
     setError(null);
     setLoading(true);
     try {
-      await sendPasswordResetEmail(clientAuth(), email.trim());
+      const auth = clientAuth();
+      auth.languageCode = "fr"; // e-mail Firebase en français
+      await sendPasswordResetEmail(auth, email.trim(), { url: `${window.location.origin}/connexion` });
       setSent(true);
     } catch (err) {
       const code = err instanceof FirebaseError ? err.code : "";

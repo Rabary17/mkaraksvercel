@@ -163,24 +163,21 @@ export function getArtistSongs(artistSlug: string): Promise<Song[]> {
   )();
 }
 
-export function getArtists(page = 1): Promise<{ artists: Artist[]; total: number }> {
-  return unstable_cache(
-    async () => {
-      const col = adminDb.collection(ARTISTS).where("count", ">", 0);
-      const [snap, total] = await Promise.all([
-        col.orderBy("count", "desc").offset((page - 1) * ARTISTS_PER_PAGE).limit(ARTISTS_PER_PAGE).get(),
-        col.count().get(),
-      ]);
-      return { artists: snap.docs.map((d) => toArtist(d.data() as ArtistDoc)), total: total.data().count };
-    },
-    ["catalogue:artists", String(page)],
-    { revalidate: REVALIDATE, tags: ["artists"] },
-  )();
-}
+/* -------------------------------------------------------------------------- */
+/* Index du catalogue : UN fichier dans le bucket au lieu de 14 500 lectures   */
+/* -------------------------------------------------------------------------- */
 
-/* -------------------------------------------------------------------------- */
-/* Parcours complet : index de recherche et sitemap                            */
-/* -------------------------------------------------------------------------- */
+/**
+ * Recherche, sitemap et liste des artistes ont besoin de TOUT le catalogue.
+ * Le relire dans Firestore coûterait ~17 000 lectures par instance (le forfait
+ * gratuit en autorise 50 000 par jour). On garde donc un index compact
+ * (titres, slugs, artistes : ~1 Mo gzippé) dans le bucket :
+ *   - reconstruit depuis Firestore à la fin de l'import WordPress ;
+ *   - mis à jour ligne par ligne à chaque modification dans /admin ;
+ *   - lu une fois par heure et par instance.
+ */
+const INDEX_OBJECT = process.env.CATALOGUE_INDEX_OBJECT ?? "index/catalogue.json.gz";
+const INDEX_TTL_MS = 3600_000;
 
 interface LiteRow {
   id: number;
@@ -190,55 +187,83 @@ interface LiteRow {
   jouable: boolean;
   modifiedAt?: number;
 }
+interface IndexArtist {
+  id: number;
+  slug: string;
+  name: string;
+  count: number;
+}
+export interface CatalogueIndex {
+  v: 1;
+  builtAt: number;
+  songs: LiteRow[];
+  artists: IndexArtist[];
+}
 
-/**
- * ~14 500 documents, lus avec seulement les champs utiles. Trop gros pour le
- * cache de données de Next (2 Mo par entrée) : gardé en mémoire de l'instance.
- */
-const FULL_TTL_MS = 6 * 3600_000;
-let fullMemo: { at: number; value: Promise<LiteRow[]> } | null = null;
+let indexMemo: { at: number; value: Promise<CatalogueIndex> } | null = null;
+let searchMemo: { at: number; value: Promise<SearchIndex> } | null = null;
 
 export function invalidateFullCatalogue() {
-  fullMemo = null;
   indexMemo = null;
+  searchMemo = null;
 }
 
-function getFullCatalogue(): Promise<LiteRow[]> {
-  if (!fullMemo || Date.now() - fullMemo.at > FULL_TTL_MS) {
-    const value = adminDb
-      .collection(SONGS)
-      .select("id", "slug", "title", "artist", "jouable", "modifiedAt")
-      .get()
-      .then((s) => s.docs.map((d) => d.data() as LiteRow))
-      .catch((e) => {
-        fullMemo = null;
-        throw e;
-      });
-    fullMemo = { at: Date.now(), value };
-  }
-  return fullMemo.value;
+async function readIndexFile(): Promise<CatalogueIndex | null> {
+  const { gcsGetMaybe } = await import("@/lib/gcs");
+  const buf = await gcsGetMaybe(INDEX_OBJECT);
+  if (!buf) return null;
+  const { gunzipSync } = await import("node:zlib");
+  return JSON.parse(gunzipSync(buf).toString("utf8")) as CatalogueIndex;
 }
 
-let indexMemo: { at: number; value: Promise<SearchIndex> } | null = null;
+async function writeIndexFile(index: CatalogueIndex): Promise<void> {
+  const { gcsPut } = await import("@/lib/gcs");
+  const { gzipSync } = await import("node:zlib");
+  await gcsPut(INDEX_OBJECT, gzipSync(Buffer.from(JSON.stringify(index)), { level: 9 }), "application/gzip");
+}
 
-export function getSearchIndex(): Promise<SearchIndex> {
-  if (!indexMemo || Date.now() - indexMemo.at > FULL_TTL_MS) {
-    const value = Promise.all([getFullCatalogue(), adminDb.collection(ARTISTS).where("count", ">", 0).get()])
-      .then(([songs, artists]) =>
-        buildSearchIndex(
-          songs.map((s) => ({
-            songId: s.id,
-            title: s.title,
-            artist: s.artist?.name ?? "",
-            artistSlug: s.artist?.slug,
-            url: `/artist/${s.artist?.slug ?? "inconnu"}/${s.slug}`,
-          })),
-          artists.docs.map((d) => {
-            const a = d.data() as ArtistDoc;
-            return { slug: a.slug, name: a.name, count: a.count };
-          }),
-        ),
-      )
+/** Nombre de titres par artiste, recalculé depuis les chansons (toujours juste). */
+function recount(index: CatalogueIndex) {
+  const counts = new Map<string, number>();
+  for (const s of index.songs) if (s.artist) counts.set(s.artist.slug, (counts.get(s.artist.slug) ?? 0) + 1);
+  for (const a of index.artists) a.count = counts.get(a.slug) ?? 0;
+}
+
+/** Reconstruction complète depuis Firestore (~17 000 lectures : à éviter, sauf après l'import). */
+export async function rebuildCatalogueIndex(): Promise<CatalogueIndex> {
+  const [songs, artists] = await Promise.all([
+    adminDb.collection(SONGS).select("id", "slug", "title", "artist", "jouable", "modifiedAt").get(),
+    adminDb.collection(ARTISTS).get(),
+  ]);
+  const index: CatalogueIndex = {
+    v: 1,
+    builtAt: Date.now(),
+    songs: songs.docs.map((d) => {
+      const x = d.data() as LiteRow & { artist: { slug: string; name: string; id?: number } | null };
+      return {
+        id: x.id,
+        slug: x.slug,
+        title: x.title,
+        artist: x.artist ? { slug: x.artist.slug, name: x.artist.name } : null,
+        jouable: Boolean(x.jouable),
+        modifiedAt: x.modifiedAt,
+      };
+    }),
+    artists: artists.docs.map((d) => {
+      const a = d.data() as ArtistDoc;
+      return { id: a.id, slug: a.slug, name: a.name, count: a.count };
+    }),
+  };
+  recount(index);
+  await writeIndexFile(index);
+  invalidateFullCatalogue();
+  return index;
+}
+
+export function getCatalogueIndex(): Promise<CatalogueIndex> {
+  if (!indexMemo || Date.now() - indexMemo.at > INDEX_TTL_MS) {
+    const value = readIndexFile()
+      .then((i) => i ?? rebuildCatalogueIndex())
       .catch((e) => {
         indexMemo = null;
         throw e;
@@ -248,6 +273,60 @@ export function getSearchIndex(): Promise<SearchIndex> {
   return indexMemo.value;
 }
 
+/** Met à jour une chanson (ou la retire si `doc` est null) dans l'index du bucket. */
+export async function patchCatalogueIndex(id: number, doc: SongDoc | null, artist?: ArtistDoc | null): Promise<void> {
+  const index = (await readIndexFile()) ?? (await rebuildCatalogueIndex());
+  index.songs = index.songs.filter((s) => s.id !== id);
+  if (doc) {
+    index.songs.push({
+      id: doc.id,
+      slug: doc.slug,
+      title: doc.title,
+      artist: doc.artist ? { slug: doc.artist.slug, name: doc.artist.name } : null,
+      jouable: doc.jouable,
+      modifiedAt: doc.modifiedAt,
+    });
+  }
+  if (artist && !index.artists.some((a) => a.slug === artist.slug)) {
+    index.artists.push({ id: artist.id, slug: artist.slug, name: artist.name, count: 0 });
+  }
+  recount(index);
+  index.builtAt = Date.now();
+  await writeIndexFile(index);
+  invalidateFullCatalogue();
+}
+
+export function getSearchIndex(): Promise<SearchIndex> {
+  if (!searchMemo || Date.now() - searchMemo.at > INDEX_TTL_MS) {
+    const value = getCatalogueIndex()
+      .then((index) =>
+        buildSearchIndex(
+          index.songs.map((s) => ({
+            songId: s.id,
+            title: s.title,
+            artist: s.artist?.name ?? "",
+            artistSlug: s.artist?.slug,
+            url: `/artist/${s.artist?.slug ?? "inconnu"}/${s.slug}`,
+          })),
+          index.artists.filter((a) => a.count > 0).map((a) => ({ slug: a.slug, name: a.name, count: a.count })),
+        ),
+      )
+      .catch((e) => {
+        searchMemo = null;
+        throw e;
+      });
+    searchMemo = { at: Date.now(), value };
+  }
+  return searchMemo.value;
+}
+
+export async function getArtists(page = 1): Promise<{ artists: Artist[]; total: number }> {
+  const all = (await getCatalogueIndex()).artists
+    .filter((a) => a.count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "fr"));
+  return { artists: all.slice((page - 1) * ARTISTS_PER_PAGE, page * ARTISTS_PER_PAGE), total: all.length };
+}
+
 export interface SitemapEntry {
   path: string;
   lastModified?: Date;
@@ -255,7 +334,7 @@ export interface SitemapEntry {
 }
 
 export async function getAllSongPaths(): Promise<SitemapEntry[]> {
-  return (await getFullCatalogue()).map((s) => ({
+  return (await getCatalogueIndex()).songs.map((s) => ({
     path: `/artist/${s.artist?.slug ?? "inconnu"}/${s.slug}`,
     lastModified: s.modifiedAt ? new Date(s.modifiedAt) : undefined,
     jouable: s.jouable,
@@ -263,6 +342,5 @@ export async function getAllSongPaths(): Promise<SitemapEntry[]> {
 }
 
 export async function getAllArtistPaths(): Promise<SitemapEntry[]> {
-  const snap = await adminDb.collection(ARTISTS).where("count", ">", 0).select("slug").get();
-  return snap.docs.map((d) => ({ path: `/artiste/${(d.data() as { slug: string }).slug}` }));
+  return (await getCatalogueIndex()).artists.filter((a) => a.count > 0).map((a) => ({ path: `/artiste/${a.slug}` }));
 }

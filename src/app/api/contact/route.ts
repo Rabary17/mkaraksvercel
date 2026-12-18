@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { getUid } from "@/lib/firebase-session";
-import { CONTACT_TO, escapeHtml, sendMail } from "@/lib/mailer";
+import { CONTACT_TO, brandedEmail, escapeHtml, sendMail } from "@/lib/mailer";
 
 export const runtime = "nodejs";
 
@@ -52,15 +52,20 @@ export async function POST(req: Request) {
     mailStatus: "pending",
   });
 
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://mkaraks.com";
   try {
     const via = await sendMail({
       to: CONTACT_TO,
       replyTo: email,
       subject: `[Mkaraks] ${subject}`,
       text: `De : ${name} <${email}>${uid ? ` (compte ${uid})` : ""}\n\n${message}\n\n— Formulaire de contact mkaraks.com`,
-      html: `<p><strong>De :</strong> ${escapeHtml(name)} &lt;${escapeHtml(email)}&gt;${uid ? ` · compte <code>${uid}</code>` : ""}</p>
-<p style="white-space:pre-wrap">${escapeHtml(message)}</p>
-<hr><p style="color:#888;font-size:12px">Formulaire de contact mkaraks.com — répondre à cet e-mail écrit directement à l'expéditeur.</p>`,
+      html: brandedEmail({
+        title: subject,
+        body: `<p style="margin:0 0 12px"><strong>${escapeHtml(name)}</strong> &lt;${escapeHtml(email)}&gt;${uid ? ` · compte <code>${uid}</code>` : ""}</p>
+<p style="margin:0;white-space:pre-wrap;background:#FFF8EF;border-radius:16px;padding:16px">${escapeHtml(message)}</p>`,
+        cta: { label: "Voir dans le backoffice", url: `${site}/admin/messages` },
+        footer: "Répondre à cet e-mail écrit directement à l'expéditeur.",
+      }),
     });
     await ref.update({ mailStatus: `sent:${via}` });
   } catch (e) {
@@ -68,6 +73,19 @@ export async function POST(req: Request) {
     console.error("[contact] envoi impossible :", e);
     await ref.update({ mailStatus: `error:${e instanceof Error ? e.message.slice(0, 200) : "inconnue"}` });
   }
+
+  // Accusé de réception à l'expéditeur (sans bloquer la réponse si l'envoi échoue).
+  await sendMail({
+    to: email,
+    subject: "On a bien reçu ton message · Mkaraks",
+    text: `Misaotra ${name} !\n\nOn a bien reçu ton message (« ${subject} ») et on te répond vite, en général sous 48 h.\n\nL'équipe Mkaraks\n${site}`,
+    html: brandedEmail({
+      title: `Misaotra ${name} !`,
+      body: `<p style="margin:0 0 12px">On a bien reçu ton message « ${escapeHtml(subject)} » et on te répond vite, en général sous 48 h.</p>
+<p style="margin:0">En attendant, il y a des chansons qui t'attendent 🎶</p>`,
+      cta: { label: "Chanter maintenant", url: site },
+    }),
+  }).catch(() => {});
 
   return NextResponse.json({ ok: true });
 }

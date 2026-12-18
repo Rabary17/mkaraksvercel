@@ -2,7 +2,7 @@ import "server-only";
 import { revalidateTag } from "next/cache";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
-import { ARTISTS, SONGS, invalidateFullCatalogue, type ArtistDoc, type SongDoc } from "@/lib/catalogue";
+import { ARTISTS, SONGS, patchCatalogueIndex, type ArtistDoc, type SongDoc } from "@/lib/catalogue";
 
 /** "Anilan'ny Tiana" → "anilanny-tiana" (même logique que WordPress). */
 export function slugify(s: string): string {
@@ -59,7 +59,15 @@ export function revalidateSong(d: Pick<SongDoc, "id" | "slug" | "artistSlug">, o
   ["songs", `song:${d.slug}`, `song-id:${d.id}`, "artists"].forEach((t) => revalidateTag(t));
   if (oldSlug && oldSlug !== d.slug) revalidateTag(`song:${oldSlug}`);
   if (d.artistSlug) revalidateTag(`artist:${d.artistSlug}`);
-  invalidateFullCatalogue();
+}
+
+/** Index du bucket (recherche, sitemap, artistes) : une erreur ici ne doit pas annuler l'enregistrement. */
+async function syncIndex(id: number, doc: SongDoc | null, artist?: ArtistDoc | null) {
+  try {
+    await patchCatalogueIndex(id, doc, artist);
+  } catch (e) {
+    console.error("[catalogue] index non mis à jour :", e);
+  }
 }
 
 export interface SongInput {
@@ -116,6 +124,7 @@ export async function createSong(input: SongInput): Promise<SongDoc> {
   await adminDb.collection(SONGS).doc(String(id)).set({ ...doc, editedInAdmin: true, lyricsCleaned: true });
   await adminDb.collection(ARTISTS).doc(artist.slug).update({ count: FieldValue.increment(1) });
   revalidateSong(doc);
+  await syncIndex(id, doc, artist);
   return doc;
 }
 
@@ -129,6 +138,7 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   const current = (await ref.get()).data() as SongDoc | undefined;
   if (!current) throw new Error("Chanson introuvable.");
   const next: SongDoc = { ...current };
+  let newArtist: ArtistDoc | null = null;
 
   if (input.title !== undefined) {
     const t = clean(input.title, 200);
@@ -139,6 +149,7 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   if (input.slug !== undefined && input.slug.trim()) next.slug = await uniqueSlug(slugify(input.slug), id);
   if (input.artistName !== undefined && slugify(input.artistName) !== current.artistSlug) {
     const a = await ensureArtist(input.artistName);
+    newArtist = a;
     next.artist = { id: a.id, name: a.name, slug: a.slug };
     next.artistSlug = a.slug;
     await adminDb.collection(ARTISTS).doc(a.slug).update({ count: FieldValue.increment(1) });
@@ -165,6 +176,15 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   await ref.set({ ...next, editedInAdmin: true });
   revalidateSong(next, current.slug);
   if (current.artistSlug && current.artistSlug !== next.artistSlug) revalidateTag(`artist:${current.artistSlug}`);
+  // L'index ne contient que titre, slug, artiste et « jouable » : inutile de le réécrire pour le reste.
+  if (
+    next.title !== current.title ||
+    next.slug !== current.slug ||
+    next.artistSlug !== current.artistSlug ||
+    next.jouable !== current.jouable
+  ) {
+    await syncIndex(id, next, newArtist);
+  }
   return next;
 }
 
@@ -175,4 +195,5 @@ export async function deleteSong(id: number): Promise<void> {
   await ref.delete();
   if (current.artistSlug) await adminDb.collection(ARTISTS).doc(current.artistSlug).update({ count: FieldValue.increment(-1) }).catch(() => {});
   revalidateSong(current);
+  await syncIndex(id, null);
 }
