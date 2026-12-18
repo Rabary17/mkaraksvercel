@@ -15,34 +15,36 @@ export async function POST(req: Request) {
     const decodedToken = await adminAuth.verifyIdToken(body.idToken);
     const uid = decodedToken.uid;
 
-    const userRef = adminDb.collection("users").doc(uid);
-    const userDoc = await userRef.get();
-    let user = userDoc.data();
-
-    // Première connexion (inscription email/mdp ou Google) : le document
-    // Firestore n'existe pas encore, on le crée à partir du token décodé.
-    // Fiche utilisateur tenue à jour à chaque connexion : c'est elle que liste /admin/utilisateurs.
+    // Fiche utilisateur tenue à jour à chaque connexion (c'est elle que liste /admin/utilisateurs).
+    // Une panne ou un quota Firestore ne doit JAMAIS empêcher de se connecter : en cas
+    // d'échec, on continue avec les informations du jeton.
     const provider = (decodedToken.firebase?.sign_in_provider as string | undefined) ?? "password";
     const now = Date.now();
-    if (!user) {
-      user = {
-        id: uid,
-        email: decodedToken.email || "",
-        name: decodedToken.name || "",
-        photo: decodedToken.picture || null,
-        providers: [provider],
-        createdAt: now,
-        lastLoginAt: now,
-      };
-      await userRef.set(user);
-    } else {
-      const providers = Array.from(new Set([...((user.providers as string[] | undefined) ?? []), provider]));
-      const patch: Record<string, unknown> = { lastLoginAt: now, providers };
-      if (!user.name && decodedToken.name) patch.name = decodedToken.name;
-      if (!user.email && decodedToken.email) patch.email = decodedToken.email;
-      if (decodedToken.picture) patch.photo = decodedToken.picture;
-      await userRef.set(patch, { merge: true });
-      user = { ...user, ...patch };
+    let user: Record<string, unknown> = {
+      id: uid,
+      email: decodedToken.email || "",
+      name: decodedToken.name || "",
+      photo: decodedToken.picture || null,
+      providers: [provider],
+      createdAt: now,
+      lastLoginAt: now,
+    };
+    try {
+      const userRef = adminDb.collection("users").doc(uid);
+      const existing = (await userRef.get()).data();
+      if (!existing) {
+        await userRef.set(user);
+      } else {
+        const providers = Array.from(new Set([...((existing.providers as string[] | undefined) ?? []), provider]));
+        const patch: Record<string, unknown> = { lastLoginAt: now, providers };
+        if (!existing.name && decodedToken.name) patch.name = decodedToken.name;
+        if (!existing.email && decodedToken.email) patch.email = decodedToken.email;
+        if (decodedToken.picture) patch.photo = decodedToken.picture;
+        user = { ...existing, ...patch };
+        await userRef.set(patch, { merge: true });
+      }
+    } catch (e) {
+      console.error("[login] fiche utilisateur non mise à jour :", e);
     }
 
     const sessionCookie = await adminAuth.createSessionCookie(body.idToken, {

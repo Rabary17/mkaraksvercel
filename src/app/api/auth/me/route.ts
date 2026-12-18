@@ -11,10 +11,16 @@ export async function GET(req: NextRequest) {
     const decodedCookie = await adminAuth.verifySessionCookie(sessionCookie, true);
     const uid = decodedCookie.uid;
 
-    const userDoc = await adminDb.collection("users").doc(uid).get();
-    const user = userDoc.data();
+    // Session valide = connecté, même si la fiche Firestore est absente ou illisible (quota, panne).
+    const fallback = { id: uid, email: decodedCookie.email ?? "", name: (decodedCookie.name as string | undefined) ?? "" };
+    const user = await adminDb
+      .collection("users")
+      .doc(uid)
+      .get()
+      .then((d) => d.data() ?? fallback)
+      .catch(() => fallback);
 
-    return NextResponse.json({ user: user || null });
+    return NextResponse.json({ user });
   } catch {
     return NextResponse.json({ user: null });
   }
