@@ -60,6 +60,14 @@ export default function ConfidentialitePage() {
         </p>
       </Section>
 
+      <Section title="Micro" id="micro">
+        <p>
+          La fonction « Régler sur ma voix » écoute ton micro pendant quelques secondes pour reconnaître les notes que tu chantes.
+          L’analyse se fait entièrement sur ton appareil : ta voix n’est ni enregistrée ni envoyée. Le micro est coupé dès la fin
+          de l’écoute, et rien ne se passe tant que tu n’as pas appuyé sur « Commencer ».
+        </p>
+      </Section>
+
       <Section title="Mesure d’audience" id="audience">
         <p>
           Si tu l’acceptes, nous utilisons Google Analytics pour compter les visites et savoir quelles chansons sont les plus

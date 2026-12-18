@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.3.0 — 18 décembre 2026
+
+- **Régler sur ma voix** (version d'essai) : dans le lecteur, « Ton » → « Régler sur ma voix ». On chante le refrain sans musique une dizaine de secondes ; le karaoké se transpose pour suivre la voix. Analyse sur l'appareil, rien n'est enregistré. Demande un karaoké avec fichier d'accords (ou une tonalité renseignée).
+
 ## 1.2.1 — 18 décembre 2026
 
 - Annonce Facebook : le jeton de page suffit, l'identifiant de la page devient facultatif.

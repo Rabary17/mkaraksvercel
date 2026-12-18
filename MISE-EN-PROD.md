@@ -130,3 +130,13 @@ Variables Vercel (toutes facultatives ; sans elles la fonction correspondante re
 Évènements GA4 : `song_play`, `song_download`, `song_favorite`, `song_unfavorite`, `song_add_to_playlist`, `artist_favorite`, `contest_propose`, `contest_vote`, et `ui_click` pour chaque bouton ou lien. Les évènements liés à une chanson portent `content_type = song`, `content_id` / `song_id` (n° de la chanson), `song_title`, `song_artist`. Pour les voir dans les rapports GA4, déclarer `song_id`, `song_title`, `song_artist` et `label` comme dimensions personnalisées (portée évènement).
 
 Annonce Facebook : elle part une seule fois, quand le karaoké a son audio ET ses paroles synchronisées. Le visuel est `/api/visuel/{n°}` (fond différent selon la chanson). La fiche du karaoké dans le back-office montre le visuel, le texte, l'état, et permet de publier à la main.
+
+## Régler sur ma voix (version d'essai)
+
+Lecteur → « Ton » → « Régler sur ma voix ». La musique se met en pause, la personne chante le refrain à sa façon (12 s au plus), et le karaoké est transposé de −6 à +5 demi-tons pour la suivre.
+
+- Fonctionnement : `src/lib/voice/pitch.ts` lit la note chantée (méthode de McLeod) ; `src/lib/voice/analysis.ts` compare les notes chantées à la gamme et aux accords du karaoké et classe les décalages possibles. La première proposition est appliquée ; « Autre proposition » donne les deux suivantes, car deux tonalités voisines (à une quinte) se ressemblent quand la mélodie n'utilise que cinq notes.
+- Il faut le fichier d'accords du karaoké (ou la tonalité de la fiche). Sans cela, seule la tessiture chantée est affichée.
+- Le micro est ouvert sans réduction de bruit ni annulation d'écho, et coupé à la fin de l'écoute. Rien n'est enregistré ni envoyé.
+- Évènements GA4 : `voice_tune_start`, `voice_tune_result` (ok, reason, shift), `voice_tune_apply` (shift, choice).
+- Pas encore fait : adaptation de la vitesse, justesse en direct, mémorisation du réglage par chanson.

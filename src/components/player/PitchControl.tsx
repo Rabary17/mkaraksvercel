@@ -1,11 +1,14 @@
 "use client";
+import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { usePlayer } from "./PlayerProvider";
 import { keyToChord, transposeChord } from "./chords";
+import { VoiceTuner } from "./VoiceTuner";
 
 /** Contenu de l'écran 05 « Changer la tonalité » (feuille sur mobile, panneau latéral sur desktop). */
 export function PitchControl({ onDone }: { onDone?: () => void }) {
   const { pitch, setPitch, chords, keyName } = usePlayer();
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
   // Deux accords d'exemple : la tonalité du titre et le premier accord différent.
   const base = keyToChord(keyName) ?? chords.find((c) => c.chord_majmin !== "N")?.chord_majmin;
@@ -57,6 +60,12 @@ export function PitchControl({ onDone }: { onDone?: () => void }) {
           </div>
         </div>
       )}
+
+      <button onClick={() => setVoiceOpen(true)} className="btn-outline inline-flex h-12 w-full items-center justify-center gap-2">
+        <Icon name="mic" size={22} /> Régler sur ma voix
+        <span className="rounded-full bg-yellow px-2 py-0.5 text-[11px] font-extrabold text-ink">ESSAI</span>
+      </button>
+      <VoiceTuner open={voiceOpen} onClose={() => setVoiceOpen(false)} />
 
       {onDone && (
         <button onClick={onDone} className="btn-ink w-full">
