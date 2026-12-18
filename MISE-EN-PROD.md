@@ -84,3 +84,34 @@ Firebase → Authentication → Modèles :
   gsutil iam ch -d allUsers:objectViewer gs://mkaraksbucket
   ```
 - Supprimer `WP_URL` de Vercel et éteindre WordPress quand tout est vérifié.
+
+## Versions et mises à jour
+
+- La version vit dans `package.json` ; l'historique est dans `CHANGELOG.md`. Elle s'affiche dans Réglages et dans le back-office, avec le commit du build.
+- Publier une version, depuis `main` avec tout committé :
+  1. ajouter l'entrée dans `CHANGELOG.md` et la committer ;
+  2. `npm run release:patch` (correctif), `release:minor` (fonctionnalité) ou `release:major` : le numéro monte, l'étiquette `vX.Y.Z` est créée, le tout est poussé et Vercel déploie.
+- Côté utilisateur : à chaque déploiement, l'application (installée ou dans le navigateur) détecte la nouvelle version à l'ouverture, au retour au premier plan, au retour du réseau et toutes les 30 minutes. Elle affiche « Nouvelle version disponible » ; rien ne change avant « Mettre à jour » (ou la fermeture complète de l'app). Les titres téléchargés sont conservés.
+- `GET /api/version` renvoie la version en ligne (`version`, `build`, `builtAt`).
+
+## Le vote de la semaine
+
+Heures de Madagascar ; réglables dans `src/lib/contest-rules.ts` (`CONTEST`).
+
+| Quand | Quoi |
+| --- | --- |
+| dimanche 18:00 → lundi 08:00 | Propositions : 1 par membre, 10 chansons max, la liste ferme dès la 10ᵉ |
+| lundi 08:00 → mardi 08:00 | Vote : 3 voix par membre, une par chanson, modifiables |
+| mardi 08:00 | Les 5 plus votées sont retenues (à égalité : la première proposée) |
+| mardi → vendredi | Demande d'autorisation à l'artiste, puis production |
+| vendredi 07:00 | Sortie |
+
+Chaque semaine, dans `/admin/propositions` :
+1. pendant les propositions, retirer au besoin une proposition déplacée (elle reste dans l'historique, avec le motif) ;
+2. mardi matin, pour chaque chanson retenue : « Copier la lettre de demande », l'envoyer à l'artiste, passer le statut à « demandée », puis « accordée » ou « refusée » à sa réponse. Un refus fait monter la chanson suivante du classement ;
+3. une fois le karaoké ajouté dans `/admin/karaokes`, l'associer à la chanson retenue ;
+4. « Programmer la sortie du vendredi » : les karaokés associés deviennent « Vos 5 de la semaine » sur l'accueil à partir du vendredi 7 h.
+
+Attention : un karaoké ajouté dans `/admin/karaokes` est visible tout de suite dans le catalogue ; seule la mise en avant sur l'accueil attend le vendredi 7 h.
+
+Données : `contests/{2026-W52}` (propositions, compteurs, autorisations, journal) et `contests/{2026-W52}/votes/{uid}` (un bulletin par votant). Rien n'est supprimé. Aucune tâche planifiée : la phase se déduit de l'heure du serveur.

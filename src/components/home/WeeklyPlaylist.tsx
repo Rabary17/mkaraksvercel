@@ -1,12 +1,34 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import type { SongLite } from "@/lib/library-types";
 import { usePlayer } from "@/components/player/PlayerProvider";
 import { Icon } from "@/components/ui/Icon";
 
 /** « Les 5 de la semaine » : vitrine programmée depuis /admin/semaine. */
-export function WeeklyPlaylist({ title, weekLabel, songs }: { title: string; weekLabel: string; songs: SongLite[] }) {
+export function WeeklyPlaylist({
+  title: baseTitle,
+  weekLabel,
+  songs: baseSongs,
+  upcoming,
+}: {
+  title: string;
+  weekLabel: string;
+  songs: SongLite[];
+  /** Playlist issue du vote, qui remplace l'actuelle à l'heure de sortie (vendredi 7 h). */
+  upcoming?: { releaseAt: number; title: string; songs: SongLite[] };
+}) {
   const { play, setExpanded, current, status } = usePlayer();
+  const [out, setOut] = useState(false);
+  useEffect(() => {
+    if (!upcoming) return;
+    const wait = upcoming.releaseAt - Date.now();
+    if (wait <= 0) return setOut(true);
+    const timer = window.setTimeout(() => setOut(true), Math.min(wait, 2_000_000_000));
+    return () => window.clearTimeout(timer);
+  }, [upcoming]);
+  const title = out && upcoming ? upcoming.title : baseTitle;
+  const songs = out && upcoming ? upcoming.songs : baseSongs;
   if (!songs.length) return null;
 
   const start = (i: number) => {
@@ -53,8 +75,8 @@ export function WeeklyPlaylist({ title, weekLabel, songs }: { title: string; wee
           );
         })}
       </ol>
-      <Link href="/contact" className="relative mt-5 inline-flex items-center gap-1 text-sm font-bold text-white/70 hover:text-white">
-        <Icon name="lightbulb" size={18} /> Une chanson à proposer pour la semaine prochaine ?
+      <Link href="/propositions" className="relative mt-5 inline-flex items-center gap-1 text-sm font-bold text-white/70 hover:text-white">
+        <Icon name="how_to_vote" size={18} /> Propose et vote pour les 5 de la semaine prochaine
       </Link>
     </section>
   );

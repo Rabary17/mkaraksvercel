@@ -41,6 +41,8 @@ export interface WeeklyDoc {
   title?: string;
   songs: SongLite[];
   updatedAt: number;
+  /** Sortie différée (vote de la semaine) : la playlist n'apparaît qu'à cette heure. */
+  releaseAt?: number;
 }
 
 export interface WeeklyView {
@@ -48,6 +50,8 @@ export interface WeeklyView {
   title: string;
   songs: SongLite[];
   source: "programmée" | "précédente" | "automatique";
+  /** Playlist programmée pour plus tard dans la semaine ; l'accueil bascule dessus à `releaseAt`. */
+  upcoming?: { releaseAt: number; title: string; songs: SongLite[] };
 }
 
 export const getWeekly = unstable_cache(
@@ -55,17 +59,20 @@ export const getWeekly = unstable_cache(
     const id = weekId();
     const col = adminDb.collection("weekly");
     const own = await col.doc(id).get();
+    let upcoming: WeeklyView["upcoming"];
     if (own.exists && (own.get("songs") as SongLite[])?.length) {
       const d = own.data() as WeeklyDoc;
-      return { weekId: id, title: d.title || "Les 5 de la semaine", songs: d.songs, source: "programmée" };
+      const title = d.title || "Les 5 de la semaine";
+      if (!d.releaseAt || d.releaseAt <= Date.now()) return { weekId: id, title, songs: d.songs, source: "programmée" };
+      upcoming = { releaseAt: d.releaseAt, title, songs: d.songs };
     }
     const prev = await col.where("weekId", "<", id).orderBy("weekId", "desc").limit(1).get();
     if (!prev.empty) {
       const d = prev.docs[0].data() as WeeklyDoc;
-      if (d.songs?.length) return { weekId: id, title: d.title || "Les 5 de la semaine", songs: d.songs, source: "précédente" };
+      if (d.songs?.length) return { weekId: id, title: d.title || "Les 5 de la semaine", songs: d.songs, source: "précédente", upcoming };
     }
     const latest = (await getPlayableSongs()).slice(0, WEEKLY_SIZE).map(toLite);
-    return { weekId: id, title: "Les 5 de la semaine", songs: latest, source: "automatique" };
+    return { weekId: id, title: "Les 5 de la semaine", songs: latest, source: "automatique", upcoming };
   },
   ["weekly:current"],
   // Une heure suffit : à minuit le lundi, la nouvelle semaine apparaît dans l'heure.
@@ -78,10 +85,11 @@ export async function listWeeks(around: string): Promise<WeeklyDoc[]> {
   return snaps.map((s, i) => (s.exists ? (s.data() as WeeklyDoc) : { weekId: ids[i], songs: [], updatedAt: 0 }));
 }
 
-export async function saveWeek(id: string, songs: SongLite[], title?: string) {
+export async function saveWeek(id: string, songs: SongLite[], title?: string, releaseAt?: number) {
   if (!/^\d{4}-W\d{2}$/.test(id)) throw new Error("Semaine invalide.");
   const doc: WeeklyDoc = { weekId: id, songs: songs.slice(0, WEEKLY_SIZE), updatedAt: Date.now() };
   if (title?.trim()) doc.title = title.trim().slice(0, 60);
+  if (releaseAt && releaseAt > Date.now()) doc.releaseAt = releaseAt;
   await adminDb.collection("weekly").doc(id).set(doc);
   revalidateTag("weekly");
 }

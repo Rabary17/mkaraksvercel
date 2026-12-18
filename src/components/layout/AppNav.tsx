@@ -13,6 +13,7 @@ export const NAV = [
   { href: "/recherche", label: "Chercher", icon: "search" },
   { href: "/favoris", label: "Favoris", icon: "favorite" },
   { href: "/playlists", label: "Playlists", icon: "queue_music" },
+  { href: "/propositions", label: "Le vote", icon: "how_to_vote", desktopOnly: true },
   { href: "/hors-ligne", label: "Hors ligne", icon: "download_for_offline" },
   { href: "/reglages", label: "Réglages", icon: "settings" },
 ];
@@ -28,7 +29,7 @@ export function BottomNav() {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-sand bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
       <ul className="flex h-[72px] items-stretch justify-around">
-        {NAV.map((n) => {
+        {NAV.filter((n) => !("desktopOnly" in n)).map((n) => {
           const active = isActive(n.href);
           return (
             <li key={n.href} className="flex-1">

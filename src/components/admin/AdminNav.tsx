@@ -3,11 +3,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { MkaraksMark } from "@/components/brand/MkaraksMark";
+import { versionLabel } from "@/lib/version";
 
 const LINKS = [
   { href: "/admin", label: "Tableau de bord", icon: "dashboard" },
   { href: "/admin/karaokes", label: "Karaokés", icon: "mic" },
   { href: "/admin/semaine", label: "Les 5 de la semaine", icon: "star" },
+  { href: "/admin/propositions", label: "Vote de la semaine", icon: "how_to_vote" },
   { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "group" },
   { href: "/admin/messages", label: "Messages", icon: "mail" },
   { href: "/admin/paroles", label: "Nettoyage paroles", icon: "cleaning_services" },
@@ -39,6 +41,7 @@ export function AdminNav({ email }: { email: string }) {
             <Icon name="open_in_new" size={18} /> Voir le site
           </Link>
           <p className="truncate text-muted">{email}</p>
+          <p className="text-xs text-muted">Mkaraks {versionLabel()}</p>
         </div>
       </aside>
       {/* Mobile : barre d'onglets en bas */}

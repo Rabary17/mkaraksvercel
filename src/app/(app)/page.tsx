@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCatalogueCounts, getLatestSongs, toLite } from "@/lib/catalogue";
 import { HomeHero } from "@/components/home/HomeHero";
 import { WeeklyPlaylist } from "@/components/home/WeeklyPlaylist";
+import { ContestCard } from "@/components/contest/ContestCard";
 import { getWeekly } from "@/lib/weekly";
 import { SongGrid } from "@/components/library/SongRow";
 import { Pager } from "@/components/ui/Pager";
@@ -37,8 +38,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       <HomeHero />
 
       {weekly && current === 1 && (
-        <WeeklyPlaylist title={weekly.title} weekLabel={`SEMAINE ${weekly.weekId.split("-W")[1]}`} songs={weekly.songs} />
+        <WeeklyPlaylist title={weekly.title} weekLabel={`SEMAINE ${weekly.weekId.split("-W")[1]}`} songs={weekly.songs} upcoming={weekly.upcoming} />
       )}
+
+      {current === 1 && <ContestCard />}
 
       <section className="space-y-4">
         <div className="flex items-baseline justify-between">

@@ -1,10 +1,18 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import withSerwistInit from "@serwist/next";
+
+/** Version publiée (package.json) + commit du build : affichés dans l'app et comparés à la version en ligne. */
+const APP_VERSION: string = JSON.parse(readFileSync(join(__dirname, "package.json"), "utf8")).version;
+const APP_BUILD = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7) || "local";
 
 const withSerwist = withSerwistInit({
   swSrc: "src/app/sw.ts",
   swDest: "public/sw.js",
   cacheOnNavigation: true,
+  // Enregistrement fait par UpdateProvider, qui propose la mise à jour au lieu de l'appliquer en douce.
+  register: false,
   reloadOnOnline: false, // ne pas couper une chanson en cours au retour du réseau
   disable: process.env.NODE_ENV === "development",
   // La page hors ligne doit exister dans le cache dès l'installation du service worker.
@@ -12,6 +20,11 @@ const withSerwist = withSerwistInit({
 });
 
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: APP_VERSION,
+    NEXT_PUBLIC_APP_BUILD: APP_BUILD,
+    NEXT_PUBLIC_APP_BUILD_DATE: new Date().toISOString(),
+  },
   outputFileTracingRoot: __dirname,
   // firebase-admin (via jwks-rsa -> jose) casse si webpack l'empaquette : l'ESM
   // de jose se mélange avec le require() CommonJS de jwks-rsa. Laisser Node

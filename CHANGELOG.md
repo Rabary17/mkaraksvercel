@@ -1,0 +1,25 @@
+# Versions de Mkaraks
+
+Une version = un numéro dans `package.json` + une étiquette Git `vX.Y.Z` + un déploiement Vercel.
+L'application affiche sa version dans **Réglages** (et en bas du menu du back-office), suivie du commit du build, par exemple `v1.0.0 (2e31061)`.
+
+Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
+Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
+
+## 1.1.0 — 18 décembre 2026
+
+- **Le vote de la semaine** (`/propositions`) : propositions du dimanche 18 h au lundi 8 h (10 chansons max), vote jusqu'au mardi 8 h, 5 gagnantes, sortie le vendredi 7 h. Réservé aux membres connectés.
+- Back-office « Vote de la semaine » : historique des semaines, auteurs des propositions, bulletins, suivi des autorisations d'artistes, lettre de demande, journal.
+- « Les 5 de la semaine » peut être programmée pour une sortie différée (vendredi 7 h).
+
+## 1.0.0 — 18 décembre 2026
+
+Première version en production sur mkaraks.com.
+
+- Catalogue sur Firestore, médias chiffrés dans le bucket Google, hébergement Vercel.
+- Back-office : karaokés, playlist de la semaine, utilisateurs, messages, nettoyage des paroles.
+- Connexion Google, Facebook, e-mail et mot de passe.
+- Lecteur : défilement fluide des paroles.
+- Formulaire de contact et e-mails (Gmail API).
+- Nouveau logo (mascotte), favicon, icônes d'application et animation de chargement.
+- Mises à jour : l'application propose la nouvelle version au lieu de l'appliquer en pleine chanson.

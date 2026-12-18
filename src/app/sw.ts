@@ -12,7 +12,9 @@ declare const self: ServiceWorkerGlobalScope;
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
-  skipWaiting: true,
+  // Une nouvelle version attend que l'utilisateur accepte (message SKIP_WAITING envoyé
+  // par UpdateProvider) ou que toutes les fenêtres soient fermées : jamais de bascule en pleine chanson.
+  skipWaiting: false,
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [

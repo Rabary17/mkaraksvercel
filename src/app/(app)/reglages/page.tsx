@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { VersionCard } from "@/components/pwa/VersionCard";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPrefs, setPrefs, type Highlight, type KaraokeBg, type LyricsFont, type LyricsSize, type Prefs, type TitleFont } from "@/lib/client/prefs";
 
@@ -156,6 +157,8 @@ export default function SettingsPage() {
           </Chip>
         </Option>
       </Section>
+
+      <VersionCard />
 
       <nav className="flex flex-wrap gap-x-6 gap-y-2 pt-2 text-sm font-bold text-muted">
         <Link href="/contact" className="hover:text-pink">Contact</Link>
