@@ -9,7 +9,8 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { estJouable, songDescription, songJsonLd } from "@/lib/seo";
 import { visualPath } from "@/lib/song-visual";
 
-export const revalidate = 3600;
+// La fiche est purgée par étiquette dès qu'elle est modifiée dans le back-office.
+export const revalidate = 86400;
 export const dynamicParams = true;
 export function generateStaticParams() {
   return [];

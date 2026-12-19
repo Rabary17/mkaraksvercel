@@ -251,7 +251,7 @@ function ProposeForm({ onDone }: { onDone: (text: string) => Promise<void> }) {
             }}
           />
           {found.length > 0 && (
-            <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-72 divide-y divide-sand overflow-y-auto rounded-2xl bg-white shadow-xl">
+            <ul className="no-list-anim absolute inset-x-0 top-full z-20 mt-1 max-h-72 divide-y divide-sand overflow-y-auto rounded-2xl bg-white shadow-xl">
               {found.map((s) => (
                 <li key={s.songId}>
                   <button

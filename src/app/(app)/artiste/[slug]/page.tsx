@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getArtist, getArtistSongs, toLite } from "@/lib/catalogue";
+import { getArtist, getArtistSongs } from "@/lib/catalogue";
 import { SongGrid } from "@/components/library/SongRow";
 import { ArtistFavButton } from "@/components/library/ArtistCard";
 import { PlayAllButton } from "@/components/library/PlayAllButton";
@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function ArtistPage({ params }: Params) {
   const artist = await getArtist((await params).slug);
   if (!artist) notFound();
-  const songs = (await getArtistSongs(artist.slug)).map(toLite);
+  const songs = await getArtistSongs(artist.slug);
   const letter = (artist.name.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
 
   return (

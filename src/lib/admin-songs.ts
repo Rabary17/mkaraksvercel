@@ -1,6 +1,6 @@
 import { type SongWithSocial, autoPostIfPublished } from "@/lib/facebook";
 import "server-only";
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
 import { ARTISTS, SONGS, patchCatalogueIndex, type ArtistDoc, type SongDoc } from "@/lib/catalogue";
@@ -53,13 +53,15 @@ export async function ensureArtist(name: string): Promise<ArtistDoc> {
   const doc: ArtistDoc = { id: await nextId("artistId", ARTISTS), slug, name: clean, count: 0 };
   await ref.set(doc);
   revalidateTag("artists");
+  revalidatePath("/artistes");
   return doc;
 }
 
 export function revalidateSong(d: Pick<SongDoc, "id" | "slug" | "artistSlug">, oldSlug?: string) {
+  // Purge ciblée : les listes et cette fiche, pas les 14 500 autres.
   ["songs", `song:${d.slug}`, `song-id:${d.id}`, "artists"].forEach((t) => revalidateTag(t));
   if (oldSlug && oldSlug !== d.slug) revalidateTag(`song:${oldSlug}`);
-  if (d.artistSlug) revalidateTag(`artist:${d.artistSlug}`);
+  if (d.artistSlug) revalidatePath(`/artiste/${d.artistSlug}`);
 }
 
 /** Index du bucket (recherche, sitemap, artistes) : une erreur ici ne doit pas annuler l'enregistrement. */
@@ -176,7 +178,7 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
 
   await ref.set({ ...next, editedInAdmin: true });
   revalidateSong(next, current.slug);
-  if (current.artistSlug && current.artistSlug !== next.artistSlug) revalidateTag(`artist:${current.artistSlug}`);
+  if (current.artistSlug && current.artistSlug !== next.artistSlug) revalidatePath(`/artiste/${current.artistSlug}`);
   // L'index ne contient que titre, slug, artiste et « jouable » : inutile de le réécrire pour le reste.
   if (
     next.title !== current.title ||

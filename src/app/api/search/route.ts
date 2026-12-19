@@ -18,6 +18,6 @@ export async function GET(req: Request) {
       artists: result.artists,
       artistsTotal: result.artists.length,
     },
-    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } },
+    { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
   );
 }

@@ -6,6 +6,11 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.4.0 — 19 décembre 2026
+
+- Cache : les fiches sont gardées 30 jours et purgées une par une quand elles sont modifiées dans le back-office (avant : relues toutes les heures, et tout le catalogue purgé à chaque enregistrement). Les pages d'artistes ne lisent plus Firestore. Bouton « Vider le cache » sur le tableau de bord.
+- Animations : chaque bouton, lien et carte réagit au survol ; les éléments de toutes les listes arrivent l'un après l'autre.
+
 ## 1.3.0 — 18 décembre 2026
 
 - **Régler sur ma voix** (version d'essai) : dans le lecteur, « Ton » → « Régler sur ma voix ». On chante le refrain sans musique une dizaine de secondes ; le karaoké se transpose pour suivre la voix. Analyse sur l'appareil, rien n'est enregistré. Demande un karaoké avec fichier d'accords (ou une tonalité renseignée).

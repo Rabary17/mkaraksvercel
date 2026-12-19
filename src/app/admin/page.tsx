@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { getCatalogueCounts } from "@/lib/catalogue";
 import { getWeekly } from "@/lib/weekly";
 import { Icon } from "@/components/ui/Icon";
+import { ClearCacheButton } from "@/components/admin/ClearCacheButton";
 
 async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
   try {
@@ -72,6 +73,7 @@ export default async function AdminHome() {
           </ol>
         </section>
       )}
+      <ClearCacheButton />
     </div>
   );
 }

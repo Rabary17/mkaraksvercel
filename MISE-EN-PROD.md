@@ -140,3 +140,23 @@ Lecteur → « Ton » → « Régler sur ma voix ». La musique se met en pause,
 - Le micro est ouvert sans réduction de bruit ni annulation d'écho, et coupé à la fin de l'écoute. Rien n'est enregistré ni envoyé.
 - Évènements GA4 : `voice_tune_start`, `voice_tune_result` (ok, reason, shift), `voice_tune_apply` (shift, choice).
 - Pas encore fait : adaptation de la vitesse, justesse en direct, mémorisation du réglage par chanson.
+
+## Cache
+
+| Donnée | Où | Durée | Purge |
+| --- | --- | --- | --- |
+| Fiche d'une chanson (paroles, médias) | cache de données Vercel | 30 jours | à chaque enregistrement de cette fiche dans le back-office |
+| Listes (karaokés jouables, compteurs, playlist de la semaine) | cache de données Vercel | 30 jours (1 h pour la playlist) | à chaque enregistrement d'un karaoké |
+| Artistes, titres d'un artiste, recherche, sitemap | index du catalogue (un fichier du bucket, en mémoire 1 h) | — | mis à jour à chaque enregistrement |
+| Pages HTML | CDN Vercel | 1 h (accueil, artistes), 24 h (chansons) | en même temps que leurs données |
+| Fiche du membre connecté | cache de données | 1 h | à chaque connexion |
+| Recherche (`/api/search`) | CDN | 1 h | — |
+| Fichiers du site, polices, icônes | CDN + navigateur | 1 an (noms uniques) | à chaque déploiement |
+| Audio et paroles d'un karaoké | navigateur | 1 an | — |
+| Application hors ligne | service worker | jusqu'à la mise à jour proposée | — |
+
+Coût Firestore : une page de chanson = 1 lecture la première fois, puis 0 pendant 30 jours ; une page d'artiste, la recherche et le sitemap = 0. Après une modification faite hors du back-office (console Firebase), utiliser « Vider le cache » sur le tableau de bord.
+
+## Animations
+
+Dans `src/app/globals.css` : tout lien, bouton ou carte se soulève au survol (souris seulement) et s'enfonce au clic ; les éléments de chaque liste (`ul`, `ol`, ou tout conteneur avec la classe `list-in`) arrivent en cascade. Pour une liste qui se rafraîchit pendant la frappe, ajouter la classe `no-list-anim`. Tout est coupé si l'appareil demande moins d'animations.

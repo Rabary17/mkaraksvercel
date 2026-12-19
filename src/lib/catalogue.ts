@@ -1,3 +1,4 @@
+import type { SongLite } from "@/lib/library-types";
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { adminDb } from "@/lib/firebase-admin";
@@ -17,7 +18,15 @@ import { buildSearchIndex, type SearchIndex } from "./search-index";
 export const SONGS = "songs";
 export const ARTISTS = "artists";
 
-const REVALIDATE = 3600;
+/**
+ * Les fiches ne changent que par le back-office, qui purge alors les bonnes étiquettes.
+ * On les garde donc 30 jours (filet de sécurité) au lieu de les relire toutes les heures :
+ * une page de chanson coûte UNE lecture Firestore la première fois, puis plus rien.
+ *   « catalogue » : tout (import, nettoyage en masse, bouton « Vider le cache »)
+ *   « songs »     : les listes (karaokés jouables, compteurs, playlist de la semaine)
+ *   « song:x », « song-id:n » : une seule fiche
+ */
+const REVALIDATE = 30 * 24 * 3600;
 const PER_PAGE = 24;
 const ARTISTS_PER_PAGE = 60;
 
@@ -99,7 +108,7 @@ export const getPlayableSongs = unstable_cache(
       .map((d) => toSong(d));
   },
   ["catalogue:playable"],
-  { revalidate: REVALIDATE, tags: ["songs"] },
+  { revalidate: REVALIDATE, tags: ["catalogue", "songs"] },
 );
 
 export async function getLatestSongs(page = 1) {
@@ -114,7 +123,7 @@ export const getCatalogueCounts = unstable_cache(
     return { jouables: j.data().count, total: t.data().count };
   },
   ["catalogue:counts"],
-  { revalidate: REVALIDATE, tags: ["songs"] },
+  { revalidate: REVALIDATE, tags: ["catalogue", "songs"] },
 );
 
 export function getSong(slug: string): Promise<Song | null> {
@@ -124,7 +133,7 @@ export function getSong(slug: string): Promise<Song | null> {
       return snap.empty ? null : toSong(snap.docs[0].data() as SongDoc, true);
     },
     ["catalogue:song", slug],
-    { revalidate: REVALIDATE, tags: ["songs", `song:${slug}`] },
+    { revalidate: REVALIDATE, tags: ["catalogue", `song:${slug}`] },
   )();
 }
 
@@ -135,32 +144,24 @@ export function getSongById(id: number): Promise<Song | null> {
       return doc.exists ? toSong(doc.data() as SongDoc) : null;
     },
     ["catalogue:song-id", String(id)],
-    { revalidate: REVALIDATE, tags: ["songs", `song-id:${id}`] },
+    { revalidate: REVALIDATE, tags: ["catalogue", `song-id:${id}`] },
   )();
 }
 
-export function getArtist(slug: string): Promise<Artist | null> {
-  return unstable_cache(
-    async () => {
-      const doc = await adminDb.collection(ARTISTS).doc(slug).get();
-      return doc.exists ? toArtist(doc.data() as ArtistDoc) : null;
-    },
-    ["catalogue:artist", slug],
-    { revalidate: REVALIDATE, tags: ["artists", `artist:${slug}`] },
-  )();
+/**
+ * Artiste et liste de ses titres : lus dans l'index du catalogue (un fichier du bucket, gardé en
+ * mémoire), donc sans aucune lecture Firestore. Une page d'artiste coûtait avant une lecture par titre.
+ */
+export async function getArtist(slug: string): Promise<Artist | null> {
+  const a = (await getCatalogueIndex()).artists.find((x) => x.slug === slug);
+  return a ? { id: a.id, slug: a.slug, name: a.name, count: a.count } : null;
 }
 
-export function getArtistSongs(artistSlug: string): Promise<Song[]> {
-  return unstable_cache(
-    async () => {
-      const snap = await adminDb.collection(SONGS).where("artistSlug", "==", artistSlug).select(...LIST_FIELDS).get();
-      return snap.docs
-        .map((d) => toSong(d.data() as SongDoc))
-        .sort((a, b) => Number(Boolean(b.media.audio)) - Number(Boolean(a.media.audio)) || a.title.localeCompare(b.title, "fr"));
-    },
-    ["catalogue:artist-songs", artistSlug],
-    { revalidate: REVALIDATE, tags: ["songs", `artist:${artistSlug}`] },
-  )();
+export async function getArtistSongs(artistSlug: string): Promise<SongLite[]> {
+  return (await getCatalogueIndex()).songs
+    .filter((s) => s.artist?.slug === artistSlug)
+    .sort((a, b) => Number(b.jouable) - Number(a.jouable) || a.title.localeCompare(b.title, "fr"))
+    .map((s) => ({ songId: s.id, title: s.title, artist: s.artist!.name, artistSlug, url: `/artist/${artistSlug}/${s.slug}` }));
 }
 
 /* -------------------------------------------------------------------------- */

@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import { FirebaseError } from "firebase-admin";
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
         user = { ...existing, ...patch };
         await userRef.set(patch, { merge: true });
       }
+      revalidateTag(`user:${uid}`);
     } catch (e) {
       console.error("[login] fiche utilisateur non mise à jour :", e);
     }

@@ -351,6 +351,79 @@ html[data-karaoke-bg="dark"] {
   animation: mk-page-in 380ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Survol : tout ce qui se clique réagit                                        */
+/* -------------------------------------------------------------------------- */
+/* Sélecteurs en :where() (priorité nulle) : une classe posée sur l'élément garde toujours la main.
+   Un lien dans une phrase est « inline » : la transformation ne s'y applique pas, seul sa couleur bouge. */
+:where(a, button, [role="button"], summary, label[for], .card):not(.inset-0, :disabled) {
+  transition:
+    transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    box-shadow 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    opacity 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  :where(a, button, [role="button"], summary):not(.inset-0, :disabled):hover {
+    transform: translateY(-2px);
+  }
+  /* Boutons pleins : un peu de relief en plus. */
+  :where(.btn-primary, .btn-ink, .btn-outline):not(:disabled):hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 10px 22px -10px rgb(29 16 51 / 0.45);
+  }
+  /* Cartes qui contiennent quelque chose à cliquer (lignes de chansons, tuiles d'artistes…). */
+  :where(.card:has(a, button), a.card, button.card):hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px -16px rgb(29 16 51 / 0.4);
+  }
+  /* L'icône d'un bouton ou d'un lien fait un petit pas de côté. */
+  :where(a, button):hover > :where(.material-symbols-rounded, svg):first-child {
+    transform: scale(1.12) rotate(-6deg);
+  }
+  :where(a, button) > :where(.material-symbols-rounded, svg) {
+    transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+}
+:where(a, button, [role="button"]):not(.inset-0, :disabled):active {
+  transform: scale(0.97);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Listes : les éléments arrivent l'un après l'autre                            */
+/* -------------------------------------------------------------------------- */
+@keyframes mk-list-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+/* « backwards » : une fois l'entrée jouée, l'élément redevient libre de réagir au survol. */
+:where(main, [role="dialog"]) :where(ul, ol):not(.no-list-anim) > :where(li),
+.list-in > * {
+  animation: mk-list-in 440ms cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 38ms);
+}
+:where(main, [role="dialog"], .list-in) {
+  :where(ul, ol, .list-in) > :nth-child(1) { --i: 0; }
+  :where(ul, ol, .list-in) > :nth-child(2) { --i: 1; }
+  :where(ul, ol, .list-in) > :nth-child(3) { --i: 2; }
+  :where(ul, ol, .list-in) > :nth-child(4) { --i: 3; }
+  :where(ul, ol, .list-in) > :nth-child(5) { --i: 4; }
+  :where(ul, ol, .list-in) > :nth-child(6) { --i: 5; }
+  :where(ul, ol, .list-in) > :nth-child(7) { --i: 6; }
+  :where(ul, ol, .list-in) > :nth-child(8) { --i: 7; }
+  :where(ul, ol, .list-in) > :nth-child(9) { --i: 8; }
+  :where(ul, ol, .list-in) > :nth-child(10) { --i: 9; }
+  :where(ul, ol, .list-in) > :nth-child(11) { --i: 10; }
+  :where(ul, ol, .list-in) > :nth-child(12) { --i: 11; }
+  :where(ul, ol, .list-in) > :nth-child(13) { --i: 12; }
+  :where(ul, ol, .list-in) > :nth-child(14) { --i: 13; }
+  :where(ul, ol, .list-in) > :nth-child(n + 15) { --i: 14; }
+}
+
 html {
   scroll-behavior: smooth;
 }

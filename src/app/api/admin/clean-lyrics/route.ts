@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   const last = snap.docs.at(-1)?.id ?? null;
   const done = snap.size < PER_CALL;
   if (done && !dryRun) {
-    revalidateTag("songs");
+    revalidateTag("catalogue");
     invalidateFullCatalogue();
     revalidatePath("/sitemap.xml");
   }

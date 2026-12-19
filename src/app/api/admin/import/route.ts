@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     if (what === "done") {
       // Une seule relecture complète de Firestore, pour (re)créer l'index du bucket.
       await rebuildCatalogueIndex();
-      ["songs", "artists", "weekly"].forEach((t) => revalidateTag(t));
+      ["catalogue", "songs", "artists", "weekly"].forEach((t) => revalidateTag(t));
       revalidatePath("/sitemap.xml");
       return NextResponse.json({ ok: true });
     }
