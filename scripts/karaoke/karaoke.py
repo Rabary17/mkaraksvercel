@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""
+MP3 -> karaoké Mkaraks, sans service payant.
+
+À partir de la chanson complète (et, si possible, du texte des paroles), produit
+dans un dossier les fichiers attendus par le back-office :
+
+    instrument.mp3   la musique sans la voix
+    vocal.mp3        la voix seule (contrôle, non publiée)
+    lyrics.json      paroles synchronisées mot à mot
+    chord.json       accords
+    karaoke.json     tonalité, tempo et rapport de qualité
+
+Étapes : séparation voix/musique (Demucs) -> calage des paroles sur la voix
+(alignement forcé MMS, multilingue donc valable pour le malgache) -> accords,
+tonalité et tempo (librosa).
+
+Usage :
+    python karaoke.py "chanson.mp3" --paroles parole.txt
+    python karaoke.py dossier/            # un MP3 + parole.txt par sous-dossier
+
+Depuis Python :
+    from karaoke import mp3_vers_karaoke
+    resultat = mp3_vers_karaoke("chanson.mp3", paroles="parole.txt")
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+import warnings
+from pathlib import Path
+
+import numpy as np
+
+warnings.filterwarnings("ignore", category=UserWarning)
+warnings.filterwarnings("ignore", category=FutureWarning)
+
+SR_SEP = 44100  # Demucs
+SR_ALI = 16000  # alignement
+FPS = 50  # trames par seconde du modèle d'alignement (pas de 20 ms)
+NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+AUDIO_EXT = (".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus", ".aac")
+DEJA_PRODUIT = re.compile(r"^(instrument|instrumental|vocal|vocals|music)\b", re.I)
+
+
+# ───────────────────────────── audio ─────────────────────────────
+
+def _ffmpeg() -> str:
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        raise RuntimeError("ffmpeg introuvable : installez-le ou faites `pip install imageio-ffmpeg`.")
+
+
+def lire_audio(chemin: Path, sr: int, canaux: int) -> np.ndarray:
+    """Décode n'importe quel format en float32, forme (canaux, échantillons)."""
+    cmd = [_ffmpeg(), "-v", "error", "-i", str(chemin), "-vn", "-f", "f32le", "-ac", str(canaux), "-ar", str(sr), "-"]
+    brut = subprocess.run(cmd, capture_output=True)
+    if brut.returncode != 0 or not brut.stdout:
+        raise RuntimeError(f"Lecture impossible de {chemin.name} : {brut.stderr.decode(errors='ignore').strip()}")
+    return np.frombuffer(brut.stdout, dtype=np.float32).reshape(-1, canaux).T.copy()
+
+
+def ecrire_mp3(chemin: Path, audio: np.ndarray, sr: int, debit: str = "192k") -> None:
+    """audio : (canaux, échantillons) en float32."""
+    audio = np.clip(audio, -1.0, 1.0).astype(np.float32)
+    cmd = [_ffmpeg(), "-v", "error", "-y", "-f", "f32le", "-ac", str(audio.shape[0]), "-ar", str(sr), "-i", "-",
+           "-c:a", "libmp3lame", "-b:a", debit, str(chemin)]
+    r = subprocess.run(cmd, input=audio.T.tobytes(), capture_output=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"Écriture impossible de {chemin.name} : {r.stderr.decode(errors='ignore').strip()}")
+
+
+# ───────────────────── 1. séparation voix / musique ─────────────────────
+
+def separer(mix: np.ndarray, modele: str = "htdemucs", device: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """mix : (2, n) à 44,1 kHz. Renvoie (instrumental, voix), mêmes formes."""
+    import torch
+    from demucs.apply import apply_model
+    from demucs.pretrained import get_model
+
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    net = get_model(modele)
+    net.eval()
+    x = torch.from_numpy(mix)
+    ref = x.mean(0)
+    moy, ect = ref.mean(), ref.std() + 1e-8
+    with torch.no_grad():
+        pistes = apply_model(net, ((x - moy) / ect)[None], device=device, split=True, overlap=0.25, shifts=0, progress=False)[0]
+    pistes = pistes * ect + moy
+    i = net.sources.index("vocals")
+    voix = pistes[i]
+    instrumental = pistes.sum(0) - voix
+    return instrumental.cpu().numpy(), voix.cpu().numpy()
+
+
+# ───────────────────── 2. paroles : nettoyage ─────────────────────
+
+ETIQUETTE = re.compile(
+    r"^\s*[\[(]?\s*(couplet|refrain|ref|intro|outro|pont|bridge|chorus|verse|andininy|fiverenana|isan'?andininy|solo|instrumental)"
+    r"\s*\d*\s*[\])]?\s*[:.\-]?\s*$",
+    re.I,
+)
+
+
+def lignes_paroles(texte: str) -> list[str]:
+    """Garde les lignes chantées : retire titres de section, numéros, (x2), accolades…"""
+    lignes = []
+    for brute in texte.replace("\ufeff", "").splitlines():
+        l = re.sub(r"\[[^\]]*\]", " ", brute)  # [Refrain]
+        l = re.sub(r"[(]?\b[x×]\s*\d+\b[)]?|[(]\s*bis\s*[)]", " ", l, flags=re.I)  # (x2), bis
+        l = re.sub(r"^\s*(\d+\s*[).:\-]|(ref|refrain|r)\s*[:.\-])\s*", "", l, flags=re.I)  # "1)", "Ref :"
+        l = re.sub(r"\s+", " ", l).strip()
+        if l and not ETIQUETTE.match(l) and re.search(r"[^\W\d_]", l):
+            lignes.append(l)
+    return lignes
+
+
+def _phonetique(mot: str) -> str:
+    """Forme lue par le modèle : a-z et apostrophe seulement."""
+    s = unicodedata.normalize("NFKD", mot.lower().replace("’", "'").replace("`", "'"))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z']", "", s).strip("'")
+
+
+# ───────────────────── 3. calage des paroles ─────────────────────
+
+def _activite_voix(voix16: np.ndarray, n_trames: int) -> tuple[np.ndarray, np.ndarray]:
+    """Niveau de la voix par trame (dB) et masque « ça chante »."""
+    pas = len(voix16) / n_trames
+    bords = (np.arange(n_trames + 1) * pas).astype(int)
+    energie = np.array([np.sqrt(np.mean(voix16[a:b] ** 2) + 1e-12) if b > a else 1e-6 for a, b in zip(bords[:-1], bords[1:])])
+    db = 20 * np.log10(energie + 1e-9)
+    seuil = np.percentile(db, 95) - 32
+    lisse = np.convolve(db, np.ones(5) / 5, mode="same")
+    return db, lisse > seuil
+
+
+def _emissions(voix16: np.ndarray, device: str):
+    """Probabilités par trame, calculées par tranches (un morceau entier ne tient pas en mémoire)."""
+    import torch
+    from torchaudio.pipelines import MMS_FA as bundle
+
+    net = bundle.get_model(with_star=False).to(device).eval()
+    dico = bundle.get_dict(star=None)
+    tranche, marge = 20 * SR_ALI, 2 * SR_ALI
+    morceaux = []
+    x = torch.from_numpy(voix16)
+    with torch.inference_mode():
+        for debut in range(0, len(x), tranche):
+            a, b = max(0, debut - marge), min(len(x), debut + tranche + marge)
+            em, _ = net(x[a:b][None].to(device))
+            em = em[0].cpu()
+            saut = round((debut - a) / SR_ALI * FPS)
+            garde = round((min(len(x), debut + tranche) - debut) / SR_ALI * FPS)
+            morceaux.append(em[saut:saut + garde])
+    return torch.cat(morceaux), dico
+
+
+def aligner(voix16: np.ndarray, lignes: list[str], device: str | None = None) -> tuple[list[dict], dict]:
+    """Cale chaque mot des paroles sur la voix. Renvoie (lignes synchronisées, rapport)."""
+    import torch
+    import torchaudio.functional as F
+
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    emission, dico = _emissions(voix16, device)
+    n = emission.shape[0]
+    par_trame = len(voix16) / SR_ALI / n  # secondes par trame
+    db, actif = _activite_voix(voix16, n)
+
+    # Dans les silences nets de la voix (>= 0,5 s), on interdit de poser un mot.
+    emission = emission.clone()
+    debut_silence = None
+    for i in range(n + 1):
+        muet = i < n and not actif[i]
+        if muet and debut_silence is None:
+            debut_silence = i
+        elif not muet and debut_silence is not None:
+            if i - debut_silence >= 25:
+                a, b = debut_silence + 5, i - 5
+                emission[a:b, :] = -30.0
+                emission[a:b, 0] = 0.0
+            debut_silence = None
+
+    # Mots à caler (ceux sans lettre, « 2 » par exemple, sont replacés ensuite).
+    mots = [(li, m, _phonetique(m)) for li, l in enumerate(lignes) for m in l.split()]
+    cales = [k for k, (_, _, p) in enumerate(mots) if p and all(c in dico for c in p)]
+    jetons, proprietaire = [], []
+    for k in cales:
+        for c in mots[k][2]:
+            jetons.append(dico[c])
+            proprietaire.append(k)
+    if not jetons:
+        raise RuntimeError("Aucune parole exploitable.")
+    if len(jetons) > n:
+        raise RuntimeError("Paroles trop longues pour cet audio : est-ce bien la bonne chanson ?")
+
+    chemin, scores = F.forced_align(emission[None], torch.tensor([jetons], dtype=torch.int32), blank=0)
+    chemin, scores = chemin[0].numpy(), scores[0].exp().numpy()
+
+    # Trames -> (début, fin, confiance) de chaque mot.
+    temps: dict[int, list[float]] = {}
+    j, precedent = -1, 0
+    for t, jeton in enumerate(chemin):
+        if jeton != 0 and jeton != precedent:
+            j += 1
+        if jeton != 0:
+            k = proprietaire[j]
+            d = temps.setdefault(k, [t, t + 1, 0.0, 0])
+            d[1] = t + 1
+            d[2] += float(scores[t])
+            d[3] += 1
+        precedent = jeton
+    # Une lettre doublée est séparée par un blanc dans le chemin : le compteur ci-dessus reste juste.
+
+    ordre = sorted(temps)
+    resultat_mots: dict[int, dict] = {}
+    for rang, k in enumerate(ordre):
+        t0, t1, somme, nb = temps[k]
+        suivant = temps[ordre[rang + 1]][0] if rang + 1 < len(ordre) else n
+        # Note tenue : on prolonge le mot tant que la voix continue, sans mordre sur le suivant.
+        fin, limite = t1, min(suivant - 1, t1 + 6 * FPS, n)
+        while fin < limite and actif[fin]:
+            fin += 1
+        resultat_mots[k] = {
+            "word": mots[k][1],
+            "start": round(t0 * par_trame, 2),
+            "end": round(max(fin, t1) * par_trame, 2),
+            "score": round(somme / max(nb, 1), 3),
+        }
+
+    # Mots non calés : placés juste après le mot précédent.
+    for k, (_, m, _) in enumerate(mots):
+        if k not in resultat_mots:
+            avant = next((resultat_mots[q] for q in range(k - 1, -1, -1) if q in resultat_mots), None)
+            t = avant["end"] if avant else 0.0
+            resultat_mots[k] = {"word": m, "start": t, "end": t, "score": 0.0}
+
+    sortie, douteuses = [], []
+    for li, texte in enumerate(lignes):
+        ws = [resultat_mots[k] for k in range(len(mots)) if mots[k][0] == li]
+        if not ws:
+            continue
+        confiance = float(np.mean([w["score"] for w in ws]))
+        ligne = {"start": ws[0]["start"], "end": ws[-1]["end"], "text": texte, "language": None, "words": ws,
+                 "score": round(confiance, 3)}
+        sortie.append(ligne)
+        duree = ligne["end"] - ligne["start"]
+        if confiance < 0.2 or duree < 0.12 * len(ws) or duree > 25:
+            douteuses.append({"ligne": li + 1, "debut": ligne["start"], "texte": texte, "confiance": round(confiance, 2)})
+
+    tous = [w["score"] for l in sortie for w in l["words"]]
+    rapport = {
+        "lignes": len(sortie),
+        "mots": len(tous),
+        "confiance_moyenne": round(float(np.mean(tous)), 3),
+        "lignes_a_verifier": douteuses,
+    }
+    return sortie, rapport
+
+
+def transcrire(voix16: np.ndarray, langue: str | None = "mg", taille: str = "small") -> list[str]:
+    """Sans texte fourni : transcription automatique. Inutilisable en malgache (testé) ; correct en français ou anglais."""
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        raise RuntimeError("Pas de paroles fournies : donnez --paroles, ou installez faster-whisper pour une transcription automatique.")
+    modele = WhisperModel(taille, device="auto", compute_type="int8")
+    segments, _ = modele.transcribe(voix16, language=langue, vad_filter=True, condition_on_previous_text=False)
+    return [s.text.strip() for s in segments if s.text.strip()]
+
+
+# ───────────────────── 4. accords, tonalité, tempo ─────────────────────
+
+def _gabarits() -> np.ndarray:
+    g = np.zeros((24, 12))
+    for r in range(12):
+        for decalage, poids in ((0, 1.0), (4, 0.9), (7, 0.9)):
+            g[r, (r + decalage) % 12] = poids
+        for decalage, poids in ((0, 1.0), (3, 0.9), (7, 0.9)):
+            g[12 + r, (r + decalage) % 12] = poids
+    return g / np.linalg.norm(g, axis=1, keepdims=True)
+
+
+def accords(instrumental: np.ndarray, sr: int) -> tuple[list[dict], str, int]:
+    """Renvoie (segments d'accords, tonalité « D Major », tempo en BPM)."""
+    import librosa
+
+    y = librosa.resample(instrumental.mean(0), orig_sr=sr, target_sr=22050)
+    sr = 22050
+    saut = 512
+    harmonique = librosa.effects.harmonic(y, margin=3)
+    accordage = librosa.estimate_tuning(y=harmonique, sr=sr)
+    chroma = librosa.feature.chroma_cqt(y=harmonique, sr=sr, hop_length=saut, tuning=accordage, bins_per_octave=36, n_octaves=6)
+    enveloppe = librosa.onset.onset_strength(y=y, sr=sr, hop_length=saut)
+    tempo, temps_forts = librosa.beat.beat_track(onset_envelope=enveloppe, sr=sr, hop_length=saut)
+    tempo = float(np.atleast_1d(tempo)[0])
+    n = chroma.shape[1]
+    if len(temps_forts) < 16:  # pas de pulsation nette : pas fixe d'une demi-seconde
+        temps_forts = np.arange(0, n, int(0.5 * sr / saut))
+    bornes = np.unique(np.concatenate([[0], temps_forts, [n]])).astype(int)
+    bornes = bornes[np.concatenate([[True], np.diff(bornes) > 2])]
+    if bornes[-1] != n:
+        bornes = np.append(bornes, n)
+    blocs = np.stack([np.median(chroma[:, a:b], axis=1) for a, b in zip(bornes[:-1], bornes[1:])], axis=1)
+    force = np.array([np.sqrt(np.mean(y[a * saut:b * saut] ** 2) + 1e-12) for a, b in zip(bornes[:-1], bornes[1:])])
+    silence = force < 0.03 * np.percentile(force, 95)
+
+    norme = blocs / (np.linalg.norm(blocs, axis=0, keepdims=True) + 1e-9)
+    ressemblance = _gabarits() @ norme  # (24, blocs)
+    vraisemblance = np.vstack([ressemblance, np.where(silence, 1.0, 0.45)[None]])  # 25e état : pas d'accord
+    proba = np.exp(12 * vraisemblance)
+    proba /= proba.sum(0, keepdims=True)
+    rester = 0.82
+    transition = np.full((25, 25), (1 - rester) / 24)
+    np.fill_diagonal(transition, rester)
+    etats = librosa.sequence.viterbi(proba, transition)
+
+    def nom(e: int) -> tuple[str, str]:
+        if e == 24:
+            return "N", "N"
+        return (f"{NOTES[e % 12]}:{'maj' if e < 12 else 'min'}", NOTES[e % 12] + ("" if e < 12 else "m"))
+
+    t = lambda trame: round(float(trame * saut / sr), 2)  # noqa: E731
+    segments = []
+    for i, e in enumerate(etats):
+        if segments and segments[-1]["_e"] == e:
+            segments[-1]["end"] = t(bornes[i + 1])
+        else:
+            mm, pop = nom(int(e))
+            segments.append({"start": t(bornes[i]), "end": t(bornes[i + 1]), "chord_majmin": mm, "chord_simple_pop": pop, "_e": int(e)})
+    for s in segments:
+        del s["_e"]
+
+    # Tonalité : profils de Krumhansl sur le chroma moyen.
+    majeur = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
+    mineur = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
+    moyen = blocs[:, ~silence].mean(1) if (~silence).any() else blocs.mean(1)
+    notes = [(np.corrcoef(np.roll(p, r), moyen)[0, 1], f"{NOTES[r]} {m}") for r in range(12) for p, m in ((majeur, "Major"), (mineur, "Minor"))]
+    tonalite = max(notes)[1]
+    while tempo >= 140:  # la pulsation détectée est souvent le double du tempo ressenti
+        tempo /= 2
+    while 0 < tempo < 70:
+        tempo *= 2
+    return segments, tonalite, int(round(tempo))
+
+
+# ───────────────────── assemblage ─────────────────────
+
+def mp3_vers_karaoke(
+    mp3: str | Path,
+    paroles: str | Path | None = None,
+    sortie: str | Path | None = None,
+    *,
+    modele: str = "htdemucs",
+    langue: str | None = "mg",
+    device: str | None = None,
+    journal=print,
+) -> dict:
+    """
+    Transforme une chanson en karaoké.
+
+    mp3      : la chanson complète (mp3, m4a, wav, flac…).
+    paroles  : fichier texte des paroles, une ligne chantée par ligne (fortement conseillé).
+               Absent : `parole.txt` à côté du MP3, sinon transcription automatique.
+    sortie   : dossier de résultat (par défaut : celui du MP3).
+    Renvoie un dictionnaire : chemins des fichiers, tonalité, tempo, rapport de qualité.
+    """
+    mp3 = Path(mp3)
+    dossier = Path(sortie) if sortie else mp3.parent
+    dossier.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+
+    journal(f"[1/4] Séparation voix / musique ({modele})…")
+    mix = lire_audio(mp3, SR_SEP, 2)
+    duree = mix.shape[1] / SR_SEP
+    instrumental, voix = separer(mix, modele, device)
+    ecrire_mp3(dossier / "instrument.mp3", instrumental, SR_SEP)
+    ecrire_mp3(dossier / "vocal.mp3", voix, SR_SEP)
+
+    journal("[2/4] Paroles…")
+    import librosa
+
+    voix16 = librosa.resample(voix.mean(0), orig_sr=SR_SEP, target_sr=SR_ALI).astype(np.float32)
+    if paroles is None:
+        for nom in ("parole.txt", "Parole.txt", "paroles.txt", "lyrics.txt"):
+            if (mp3.parent / nom).exists():
+                paroles = mp3.parent / nom
+                break
+    if paroles is not None:
+        lignes, source = lignes_paroles(Path(paroles).read_text(encoding="utf-8", errors="replace")), "texte fourni"
+    else:
+        lignes, source = transcrire(voix16, langue), "transcription automatique (à relire)"
+    if not lignes:
+        raise RuntimeError("Les paroles sont vides.")
+
+    journal(f"[3/4] Calage de {len(lignes)} lignes sur la voix…")
+    synchro, rapport = aligner(voix16, lignes, device)
+    rapport["source_paroles"] = source
+
+    journal("[4/4] Accords, tonalité, tempo…")
+    segs, tonalite, bpm = accords(instrumental, SR_SEP)
+
+    (dossier / "lyrics.json").write_text(json.dumps(synchro, ensure_ascii=False, indent=1), encoding="utf-8")
+    (dossier / "chord.json").write_text(json.dumps(segs, ensure_ascii=False), encoding="utf-8")
+    resultat = {
+        "source": mp3.name,
+        "duree_s": round(duree, 1),
+        "key": tonalite,
+        "bpm": str(bpm),
+        "fichiers": {k: str(dossier / v) for k, v in
+                     (("audio", "instrument.mp3"), ("voix", "vocal.mp3"), ("lyrics", "lyrics.json"), ("chord", "chord.json"))},
+        "paroles": rapport,
+        "accords": len(segs),
+        "traitement_s": round(time.time() - t0),
+    }
+    (dossier / "karaoke.json").write_text(json.dumps(resultat, ensure_ascii=False, indent=1), encoding="utf-8")
+    journal(f"Terminé en {resultat['traitement_s']} s : {tonalite}, {bpm} BPM, {rapport['mots']} mots, "
+            f"confiance {rapport['confiance_moyenne']}, {len(rapport['lignes_a_verifier'])} ligne(s) à vérifier.")
+    return resultat
+
+
+def _chansons(racine: Path) -> list[Path]:
+    """Dans un dossier : la chanson d'origine de chaque sous-dossier (pas les pistes déjà produites)."""
+    trouves = []
+    for d in sorted({p.parent for p in racine.rglob("*") if p.suffix.lower() in AUDIO_EXT}):
+        sources = [p for p in sorted(d.iterdir()) if p.suffix.lower() in AUDIO_EXT and not DEJA_PRODUIT.match(p.stem)]
+        if sources:
+            trouves.append(max(sources, key=lambda p: p.stat().st_size))
+    return trouves
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Transforme un MP3 en karaoké Mkaraks (instrumental, paroles synchronisées, accords).")
+    ap.add_argument("entree", help="fichier audio, ou dossier contenant un sous-dossier par chanson")
+    ap.add_argument("--paroles", help="fichier texte des paroles (sinon parole.txt à côté du MP3)")
+    ap.add_argument("--sortie", help="dossier de résultat (par défaut : à côté du MP3)")
+    ap.add_argument("--modele", default="htdemucs", help="modèle Demucs (htdemucs, htdemucs_ft plus fin mais 4x plus lent)")
+    ap.add_argument("--langue", default="mg", help="langue pour la transcription automatique, si aucune parole n'est fournie")
+    ap.add_argument("--refaire", action="store_true", help="retraiter même si lyrics.json existe déjà")
+    a = ap.parse_args()
+
+    entree = Path(a.entree)
+    if entree.is_file():
+        mp3_vers_karaoke(entree, a.paroles, a.sortie, modele=a.modele, langue=a.langue)
+        return 0
+    echecs = 0
+    for mp3 in _chansons(entree):
+        dossier = Path(a.sortie) / mp3.parent.relative_to(entree) if a.sortie else mp3.parent
+        if (dossier / "lyrics.json").exists() and not a.refaire:
+            print(f"— déjà fait : {mp3.parent.name}")
+            continue
+        print(f"\n=== {mp3.parent.name} / {mp3.name}")
+        try:
+            mp3_vers_karaoke(mp3, None, dossier, modele=a.modele, langue=a.langue)
+        except Exception as e:  # une chanson en échec n'arrête pas le lot
+            echecs += 1
+            print(f"!! échec : {e}")
+    return 1 if echecs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

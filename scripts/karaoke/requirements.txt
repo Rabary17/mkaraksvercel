@@ -1,0 +1,11 @@
+# Python 3.10 à 3.13. Sur une machine sans carte graphique NVIDIA, installer d'abord
+# la version légère de PyTorch :
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0
+torch==2.8.0
+torchaudio==2.8.0
+demucs>=4.0.1
+librosa>=0.10
+soundfile
+imageio-ffmpeg
+# Facultatif : transcription automatique quand on n'a pas le texte des paroles
+# faster-whisper
