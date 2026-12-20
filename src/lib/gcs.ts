@@ -1,3 +1,5 @@
+import { get as httpGet } from "node:http";
+import { get as httpsGet } from "node:https";
 import "server-only";
 import { createHash, createSign } from "node:crypto";
 import { env } from "./env";
@@ -121,9 +123,28 @@ export async function gcsGet(objectName: string): Promise<Buffer> {
 }
 
 /** Comme gcsGet, mais null si l'objet n'existe pas. */
+/**
+ * Lecture brute, sans passer par `fetch`. Next.js surveille `fetch` : une lecture « no-store » faite
+ * pendant la génération d'une page mise en cache (artiste, chanson…) la fait échouer avec
+ * DYNAMIC_SERVER_USAGE. L'index du catalogue est lu depuis ces pages : on passe donc par node:https.
+ */
+export function rawGet(url: string): Promise<{ status: number; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const get = url.startsWith("http://") ? httpGet : httpsGet;
+    const req = get(url, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
+      res.on("error", reject);
+    });
+    req.setTimeout(20_000, () => req.destroy(new Error("GCS : délai dépassé")));
+    req.on("error", reject);
+  });
+}
+
 export async function gcsGetMaybe(objectName: string): Promise<Buffer | null> {
-  const res = await fetch(signGcsUrl(objectName, 120, "GET", writerCreds()), { cache: "no-store" });
+  const res = await rawGet(signGcsUrl(objectName, 120, "GET", writerCreds()));
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`GCS GET ${res.status} sur ${objectName}`);
-  return Buffer.from(await res.arrayBuffer());
+  if (res.status < 200 || res.status >= 300) throw new Error(`GCS GET ${res.status} sur ${objectName}`);
+  return res.body;
 }

@@ -27,7 +27,13 @@ function loadGa() {
 function onClick(e: MouseEvent) {
   const el = (e.target as Element | null)?.closest?.("button, a, [role=button]");
   if (!el || location.pathname.startsWith("/admin")) return;
-  const label = (el.getAttribute("data-track") || el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  // Libellé lisible : sans le nom des icônes (« search », « favorite »…) que contient le texte brut.
+  const text = () => {
+    const copy = el.cloneNode(true) as Element;
+    copy.querySelectorAll(".material-symbols-rounded, svg").forEach((i) => i.remove());
+    return copy.textContent ?? "";
+  };
+  const label = (el.getAttribute("data-track") || el.getAttribute("aria-label") || text()).replace(/\s+/g, " ").trim().slice(0, 80);
   if (!label) return;
   const song = el.closest<HTMLElement>("[data-song-id]");
   const href = el instanceof HTMLAnchorElement ? el.getAttribute("href") ?? undefined : undefined;

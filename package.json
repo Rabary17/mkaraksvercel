@@ -1,6 +1,6 @@
 {
   "name": "mkaraks-web",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "scripts": {
     "release:patch": "npm version patch -m \"release: v%s\" && git push --follow-tags",

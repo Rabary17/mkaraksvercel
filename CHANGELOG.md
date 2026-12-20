@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.4.1 — 20 décembre 2026
+
+- Correctif : les pages d'artistes renvoyaient une erreur 500 depuis la 1.4.0 (lecture de l'index du catalogue refusée pendant la génération d'une page mise en cache).
+
 ## 1.4.0 — 19 décembre 2026
 
 - Cache : les fiches sont gardées 30 jours et purgées une par une quand elles sont modifiées dans le back-office (avant : relues toutes les heures, et tout le catalogue purgé à chaque enregistrement). Les pages d'artistes ne lisent plus Firestore. Bouton « Vider le cache » sur le tableau de bord.
