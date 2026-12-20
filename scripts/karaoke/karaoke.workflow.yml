@@ -1,0 +1,47 @@
+name: Karaoké automatique
+
+# Lancé par le back-office (« Créer le karaoké automatiquement ») via repository_dispatch.
+# Peut aussi être relancé à la main avec l'identifiant de la demande.
+on:
+  repository_dispatch:
+    types: [karaoke]
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Identifiant de la demande (ex. 29601-mj3x9k2a)
+        required: true
+
+concurrency:
+  group: karaoke-${{ github.event.client_payload.jobId || inputs.job }}
+
+permissions:
+  contents: read
+
+jobs:
+  karaoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      JOB: ${{ github.event.client_payload.jobId || inputs.job }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://mkaraks.com' }}
+      KARAOKE_WORKER_TOKEN: ${{ secrets.KARAOKE_WORKER_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/karaoke
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/karaoke/requirements.txt
+      - name: Modèles (séparation des voix, calage des paroles)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/torch
+          key: karaoke-modeles-v1
+      - name: Installation
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0
+          pip install -r scripts/karaoke/requirements.txt
+      - name: Création du karaoké
+        run: python scripts/karaoke/worker.py "$JOB"

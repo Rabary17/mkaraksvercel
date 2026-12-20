@@ -366,6 +366,7 @@ def mp3_vers_karaoke(
     modele: str = "htdemucs",
     langue: str | None = "mg",
     device: str | None = None,
+    accords_fournis: list[dict] | None = None,
     journal=print,
 ) -> dict:
     """
@@ -375,6 +376,8 @@ def mp3_vers_karaoke(
     paroles  : fichier texte des paroles, une ligne chantée par ligne (fortement conseillé).
                Absent : `parole.txt` à côté du MP3, sinon transcription automatique.
     sortie   : dossier de résultat (par défaut : celui du MP3).
+    accords_fournis : accords saisis à la main (liste de {start, end, chord_majmin}) ; ils remplacent
+               la détection automatique. La tonalité et le tempo restent calculés.
     Renvoie un dictionnaire : chemins des fichiers, tonalité, tempo, rapport de qualité.
     """
     mp3 = Path(mp3)
@@ -411,6 +414,9 @@ def mp3_vers_karaoke(
 
     journal("[4/4] Accords, tonalité, tempo…")
     segs, tonalite, bpm = accords(instrumental, SR_SEP)
+    source_accords = "détection automatique"
+    if accords_fournis:
+        segs, source_accords = accords_fournis, "fournis"
 
     (dossier / "lyrics.json").write_text(json.dumps(synchro, ensure_ascii=False, indent=1), encoding="utf-8")
     (dossier / "chord.json").write_text(json.dumps(segs, ensure_ascii=False), encoding="utf-8")
@@ -423,6 +429,7 @@ def mp3_vers_karaoke(
                      (("audio", "instrument.mp3"), ("voix", "vocal.mp3"), ("lyrics", "lyrics.json"), ("chord", "chord.json"))},
         "paroles": rapport,
         "accords": len(segs),
+        "source_accords": source_accords,
         "traitement_s": round(time.time() - t0),
     }
     (dossier / "karaoke.json").write_text(json.dumps(resultat, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""
+Traite UNE demande de karaoké créée dans le back-office (lancé par GitHub Actions).
+
+    python worker.py <identifiant de la demande>
+
+Variables d'environnement : SITE_URL (https://mkaraks.com) et KARAOKE_WORKER_TOKEN.
+Le site fournit la chanson et le texte ; ce programme renvoie instrumental, paroles
+synchronisées et accords, que le site convertit, chiffre et rattache à la fiche.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import traceback
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from karaoke import mp3_vers_karaoke  # noqa: E402
+
+SITE = os.environ.get("SITE_URL", "https://mkaraks.com").rstrip("/")
+TOKEN = os.environ.get("KARAOKE_WORKER_TOKEN", "")
+
+
+def appel(job: str, corps: dict | None = None, delai: int = 120) -> dict:
+    """GET (sans corps) ou POST JSON sur l'API du site réservée au traitement."""
+    req = urllib.request.Request(
+        f"{SITE}/api/worker/karaoke/{job}",
+        data=json.dumps(corps).encode() if corps is not None else None,
+        method="POST" if corps is not None else "GET",
+        headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "User-Agent": "mkaraks-worker"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=delai) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="ignore")[:300]
+        raise RuntimeError(f"Le site a répondu {e.code} : {detail}") from None
+
+
+def envoyer(job: str, kind: str, fichier: Path) -> None:
+    """Dépose un fichier dans le bucket puis demande au site de le publier sur la fiche."""
+    session = appel(job, {"action": "upload", "kind": kind})
+    type_mime = "audio/mpeg" if kind == "audio" else "application/json"
+    req = urllib.request.Request(session["uploadUrl"], data=fichier.read_bytes(), method="PUT", headers={"Content-Type": type_mime})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        if r.status >= 300:
+            raise RuntimeError(f"Dépôt refusé par le bucket ({r.status}).")
+    appel(job, {"action": "attach", "kind": kind, "path": session["path"]})
+
+
+def main() -> int:
+    if len(sys.argv) != 2 or not TOKEN:
+        print("Usage : KARAOKE_WORKER_TOKEN=… python worker.py <demande>")
+        return 2
+    job = sys.argv[1]
+    try:
+        demande = appel(job)
+        etape = lambda texte: (print(texte, flush=True), appel(job, {"action": "step", "step": texte}))  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp:
+            dossier = Path(tmp)
+            source = dossier / ("source" + Path(demande["sourceName"]).suffix)
+            urllib.request.urlretrieve(demande["sourceUrl"], source)
+            (dossier / "parole.txt").write_text(demande["paroles"], encoding="utf-8")
+            r = mp3_vers_karaoke(source, dossier / "parole.txt", dossier / "sortie", accords_fournis=demande.get("chords"), journal=etape)
+            etape("Publication sur la fiche…")
+            sortie = dossier / "sortie"
+            for kind, nom in (("lyrics", "lyrics.json"), ("chord", "chord.json"), ("audio", "instrument.mp3")):
+                envoyer(job, kind, sortie / nom)
+        p = r["paroles"]
+        appel(job, {
+            "action": "done",
+            "key": r["key"],
+            "bpm": r["bpm"],
+            "report": {
+                "key": r["key"], "bpm": r["bpm"], "mots": p["mots"], "confiance": p["confiance_moyenne"],
+                "aVerifier": [{"ligne": l["ligne"], "debut": l["debut"], "texte": l["texte"]} for l in p["lignes_a_verifier"][:20]],
+                "dureeS": r["traitement_s"],
+            },
+        })
+        print("Karaoké publié.")
+        return 0
+    except Exception as e:
+        traceback.print_exc()
+        try:
+            appel(job, {"action": "fail", "error": str(e)})
+        except Exception:
+            pass
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

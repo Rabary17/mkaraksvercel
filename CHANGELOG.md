@@ -6,6 +6,11 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.5.0 — 20 décembre 2026
+
+- **Karaoké automatique** : sur la fiche d'une chanson, « Créer le karaoké automatiquement ». On dépose la chanson complète, on colle les paroles (et, si on les a, les accords en JSON) ; la voix est retirée, les paroles sont calées mot à mot, les accords, la tonalité et le tempo sont détectés, puis tout est publié sur la fiche. Le traitement tourne sur GitHub Actions (une dizaine de minutes) ; l'avancement s'affiche sur la fiche. Réglages à faire une fois : MISE-EN-PROD.md, « Karaoké automatique ».
+- `scripts/karaoke/` : le même traitement en ligne de commande (`karaoke.py`), sans le site.
+
 ## 1.4.1 — 20 décembre 2026
 
 - Correctif : les pages d'artistes renvoyaient une erreur 500 depuis la 1.4.0 (lecture de l'index du catalogue refusée pendant la génération d'une page mise en cache).

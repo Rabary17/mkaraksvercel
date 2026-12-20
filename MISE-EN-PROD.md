@@ -160,3 +160,19 @@ Coût Firestore : une page de chanson = 1 lecture la première fois, puis 0 pend
 ## Animations
 
 Dans `src/app/globals.css` : tout lien, bouton ou carte se soulève au survol (souris seulement) et s'enfonce au clic ; les éléments de chaque liste (`ul`, `ol`, ou tout conteneur avec la classe `list-in`) arrivent en cascade. Pour une liste qui se rafraîchit pendant la frappe, ajouter la classe `no-list-anim`. Tout est coupé si l'appareil demande moins d'animations.
+
+## Karaoké automatique
+
+Sur la fiche d'une chanson, « Créer le karaoké automatiquement » envoie la chanson complète dans le bucket, puis demande à GitHub Actions (workflow `karaoke.yml`) de faire le traitement avec `scripts/karaoke/`. Le programme renvoie l'instrumental, les paroles synchronisées et les accords ; le site les convertit, les chiffre et les rattache à la fiche, comme un dépôt fait à la main.
+
+Réglages, une seule fois :
+
+0. Copier `scripts/karaoke/karaoke.workflow.yml` vers `.github/workflows/karaoke.yml` (dossier à créer), puis committer et pousser sur `main` : GitHub ne lance que les workflows présents sur la branche principale.
+1. Choisir un secret d'au moins 24 caractères aléatoires (par exemple avec `openssl rand -hex 24`).
+2. GitHub → dépôt → Settings → Secrets and variables → Actions → New repository secret : `KARAOKE_WORKER_TOKEN` = ce secret.
+3. GitHub → Settings (du compte) → Developer settings → Fine-grained tokens : un jeton limité au dépôt, avec le droit « Contents : Read and write ».
+4. Vercel → Environment Variables (Production) : `KARAOKE_WORKER_TOKEN` (le même secret), `GITHUB_DISPATCH_TOKEN` (le jeton de l'étape 3), `GITHUB_REPO` = `Rabary17/mkaraksvercel`. Puis redéployer.
+
+Durée : 8 à 12 minutes par chanson, dont environ 5 de calcul (le premier lancement télécharge 1,3 Go de modèles, gardés en cache ensuite). Dépôt privé : GitHub offre 2 000 minutes par mois, soit environ 200 chansons.
+
+En cas d'échec, le message s'affiche sur la fiche ; le détail est dans l'onglet Actions du dépôt. Une demande peut être relancée depuis cet onglet (« Run workflow ») avec son identifiant.

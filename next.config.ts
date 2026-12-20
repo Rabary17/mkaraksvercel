@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
   // Binaire ffmpeg embarqué dans la fonction qui traite les fichiers déposés dans /admin.
   outputFileTracingIncludes: {
     "/api/admin/process": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/worker/karaoke/[jobId]": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/visuel/[id]": ["./src/assets/fonts/*.woff"],
   },
   async headers() {

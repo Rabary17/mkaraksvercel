@@ -1,6 +1,7 @@
 # MP3 → karaoké
 
-`karaoke.py` remplace le traitement fait jusqu'ici à la main dans music.ai : à partir de la
+Ce traitement est lancé automatiquement par le back-office (« Créer le karaoké automatiquement », via
+`worker.py` sur GitHub Actions). `karaoke.py` peut aussi s'utiliser seul, sur un ordinateur. Il remplace le traitement fait jusqu'ici à la main dans music.ai : à partir de la
 chanson complète et du texte des paroles, il produit les fichiers que le back-office attend.
 
 | Fichier | Contenu | Où le déposer dans /admin |

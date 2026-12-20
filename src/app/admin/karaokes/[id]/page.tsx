@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Notice, PageTitle, Spinner, api, fmtDate, useApi } from "@/components/admin/ui";
 import { MediaSlot } from "@/components/admin/MediaSlot";
 import { FacebookPanel } from "@/components/admin/FacebookPanel";
+import { AutoKaraokePanel } from "@/components/admin/AutoKaraokePanel";
 import type { MediaKind } from "@/lib/types";
 import { cleanLyrics } from "@/lib/lyrics-clean";
 
@@ -96,6 +97,8 @@ export default function EditSong() {
           <MediaSlot songId={song.id} kind="chord" label="Accords (chord.json)" accept=".json,application/json" current={song.chord} onDone={(s) => setData({ song: s as AdminSong })} onDetach={() => detach("chord")} />
         </div>
       </section>
+
+      <AutoKaraokePanel songId={song.id} lyricsHtml={song.lyricsHtml} onFinished={reload} />
 
       <FacebookPanel songId={song.id} published={Boolean(song.audio && song.lyrics)} status={song.social?.facebook} onPosted={reload} />
 
