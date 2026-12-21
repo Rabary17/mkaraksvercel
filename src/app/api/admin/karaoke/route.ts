@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/admin";
 import { getSongDoc, slugify } from "@/lib/admin-songs";
 import { gcsResumableSession } from "@/lib/gcs";
-import { createJob, dispatchConfigured, dispatchJob, getJob, latestJob, parseChords, parseYoutubeUrl, patchJob } from "@/lib/karaoke-jobs";
+import { createJob, dispatchConfigured, dispatchJob, getJob, latestJob, missingConfig, parseChords, parseYoutubeUrl, patchJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX } from "@/lib/media-pipeline";
 
@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const songId = Number(new URL(req.url).searchParams.get("songId"));
   if (!Number.isInteger(songId) || songId <= 0) return NextResponse.json({ error: "bad_id" }, { status: 400 });
   const job = await latestJob(songId);
-  return NextResponse.json({ configured: dispatchConfigured(), job: job ? { ...job, paroles: undefined, chords: undefined } : null });
+  return NextResponse.json({ configured: dispatchConfigured(), missing: missingConfig(), job: job ? { ...job, paroles: undefined, chords: undefined } : null });
 }
 
 export async function POST(req: Request) {

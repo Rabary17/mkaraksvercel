@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Notice, PageTitle, Spinner, api, fmtDate, useApi } from "@/components/admin/ui";
 import { MediaSlot } from "@/components/admin/MediaSlot";
 import { FacebookPanel } from "@/components/admin/FacebookPanel";
+import { ArtistPicker } from "@/components/admin/ArtistPicker";
 import { AutoKaraokePanel } from "@/components/admin/AutoKaraokePanel";
 import type { MediaKind } from "@/lib/types";
 import { cleanLyrics } from "@/lib/lyrics-clean";
@@ -111,7 +112,7 @@ export default function EditSong() {
           </div>
           <div>
             <label className="field-label" htmlFor="artistName">Artiste</label>
-            <input id="artistName" name="artistName" defaultValue={song.artist?.name ?? ""} required className="field" />
+            <ArtistPicker defaultValue={song.artist?.name ?? ""} />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-4">

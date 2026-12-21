@@ -6,6 +6,11 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.7.2 — 21 décembre 2026
+
+- Nouveau : le champ « Artiste » du back-office (nouveau karaoké et fiche d'un karaoké) propose les artistes déjà en base pendant la frappe. Si le nom n'existe pas encore, un bouton « Ajouter l'artiste » le crée avec la fiche ; on ne peut plus enregistrer un nom tapé sans l'avoir choisi ou ajouté (fini les doublons par faute de frappe).
+- Amélioré : quand le traitement automatique n'est pas configuré, le panneau « Créer le karaoké automatiquement » indique les variables Vercel qui manquent (noms seulement) et rappelle qu'il faut redéployer. L'étape « Nouveau karaoké » annonce que ce panneau apparaît juste après la création de la fiche.
+
 ## 1.7.1 — 21 décembre 2026
 
 - Nouveau : le nom de l'artiste, sur chaque ligne de titre (accueil, recherche, favoris, playlists, hors ligne), est un lien vers la page de l'artiste et tous ses karaokés. Toucher le reste de la ligne lance toujours la chanson.

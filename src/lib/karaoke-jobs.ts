@@ -104,7 +104,9 @@ export async function latestJob(songId: number): Promise<KaraokeJob | null> {
   return jobs[0] ?? null;
 }
 
-export const dispatchConfigured = () => Boolean(process.env.GITHUB_DISPATCH_TOKEN && process.env.GITHUB_REPO && process.env.KARAOKE_WORKER_TOKEN);
+/** Noms (jamais les valeurs) des variables d'environnement qui manquent au traitement automatique. */
+export const missingConfig = () => ["GITHUB_DISPATCH_TOKEN", "GITHUB_REPO", "KARAOKE_WORKER_TOKEN"].filter((n) => !process.env[n]?.trim());
+export const dispatchConfigured = () => missingConfig().length === 0;
 
 /** Réveille le traitement sur GitHub Actions (scripts/karaoke/karaoke.workflow.yml, à copier dans .github/workflows/). */
 export async function dispatchJob(jobId: string): Promise<void> {

@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ArtistPicker } from "@/components/admin/ArtistPicker";
 import { Notice, PageTitle, api } from "@/components/admin/ui";
 
 export default function NewSong() {
@@ -24,7 +25,7 @@ export default function NewSong() {
 
   return (
     <div className="max-w-2xl">
-      <PageTitle title="Nouveau karaoké" sub="Étape 1 : la fiche. Tu déposeras l’audio, les paroles synchronisées et les accords juste après." />
+      <PageTitle title="Nouveau karaoké" sub="Étape 1 : la fiche. À l’étape suivante tu pourras créer le karaoké automatiquement (lien YouTube ou fichier audio + paroles), ou déposer toi-même l’audio, les paroles synchronisées et les accords." />
       <form onSubmit={onSubmit} className="card space-y-5 p-6">
         <div>
           <label className="field-label" htmlFor="title">Titre</label>
@@ -32,7 +33,7 @@ export default function NewSong() {
         </div>
         <div>
           <label className="field-label" htmlFor="artistName">Artiste</label>
-          <input id="artistName" name="artistName" required className="field" placeholder="Nom exact : un artiste existant est réutilisé" />
+          <ArtistPicker />
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div>

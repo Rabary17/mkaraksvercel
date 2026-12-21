@@ -52,12 +52,14 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [configured, setConfigured] = useState(true);
+  const [missing, setMissing] = useState<string[]>([]);
   const seenDone = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const r = await api<{ configured: boolean; job: Job | null }>(`/api/admin/karaoke?songId=${songId}`);
+      const r = await api<{ configured: boolean; missing?: string[]; job: Job | null }>(`/api/admin/karaoke?songId=${songId}`);
       setConfigured(r.configured);
+      setMissing(r.missing ?? []);
       setJob(r.job);
       return r.job;
     } catch {
@@ -147,7 +149,9 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
         Donne le lien YouTube de la chanson (ou dépose son fichier) et colle ses paroles : la voix est retirée, les paroles sont calées mot à mot, les accords, la tonalité et le tempo sont détectés.
         Compte une dizaine de minutes ; tu peux fermer cette page.
       </p>
-      {!configured && <Notice>Traitement automatique pas encore configuré : voir « Karaoké automatique » dans MISE-EN-PROD.md.</Notice>}
+      {!configured && <Notice>
+          Le site ne voit pas encore {missing.length > 1 ? "ces variables" : "cette variable"} : <strong>{missing.join(", ") || "configuration du traitement"}</strong>. Ajoute-{missing.length > 1 ? "les" : "la"} dans Vercel (Settings → Environment Variables, en Production), puis <strong>redéploie</strong> : un déploiement déjà en ligne ne lit pas les variables ajoutées après coup.
+        </Notice>}
 
       {running && (
         <Notice>
