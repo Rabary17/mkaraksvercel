@@ -49,7 +49,7 @@ export default async function ArtistPage({ params }: Params) {
           </div>
         </div>
       </header>
-      <SongGrid songs={songs} />
+      <SongGrid songs={songs} linkArtist={false} />
     </div>
   );
 }

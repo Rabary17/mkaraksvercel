@@ -1,4 +1,5 @@
 "use client";
+import { BackLink } from "@/components/ui/BackLink";
 import Link from "next/link";
 import { use } from "react";
 import { useRouter } from "next/navigation";
@@ -30,9 +31,7 @@ export default function PlaylistPage({ params }: { params: Promise<{ id: string 
 
   return (
     <div className="space-y-8">
-      <Link href="/playlists" className="icon-btn" aria-label="Retour aux playlists">
-        <Icon name="arrow_back" />
-      </Link>
+      <BackLink href="/playlists" label="Retour aux playlists" />
       <header className={`relative overflow-hidden rounded-[28px] p-6 md:p-10 ${PLAYLIST_BG[pl.color]}`}>
         <div aria-hidden className="absolute -top-16 -right-16 size-56 rounded-full bg-white/20 md:size-80" />
         <div className="relative space-y-3">

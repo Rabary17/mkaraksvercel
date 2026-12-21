@@ -168,8 +168,9 @@ function FullPlayer() {
 
       {/* En-tête */}
       <header className="relative flex items-center gap-3 px-4 pt-[calc(14px+env(safe-area-inset-top))] md:px-8 md:pt-6">
-        <button onClick={() => p.setExpanded(false)} className="grid size-11 place-items-center rounded-full hover:bg-white/10" aria-label="Réduire le lecteur">
-          <Icon name="keyboard_arrow_down" size={32} />
+        <button onClick={() => p.setExpanded(false)} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full pr-4 pl-2 text-[16px] font-bold hover:bg-white/10" aria-label="Retour (réduire le lecteur)">
+          <Icon name="arrow_back" size={26} />
+          Retour
         </button>
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate font-display text-lg font-bold text-yellow md:text-2xl">{c.title}</p>

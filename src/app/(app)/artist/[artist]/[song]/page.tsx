@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/ui/BackLink";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -48,9 +49,7 @@ export default async function SongPage({ params }: Params) {
       <JsonLd data={songJsonLd(song)} />
       {/* Colonne fiche (fixe sur desktop) */}
       <div className="space-y-6 lg:sticky lg:top-10 lg:self-start">
-        <Link href={song.media.artist ? `/artiste/${song.media.artist.slug}` : "/"} className="icon-btn" aria-label="Retour">
-          <Icon name="arrow_back" />
-        </Link>
+        <BackLink href={song.media.artist ? `/artiste/${song.media.artist.slug}` : "/"} />
         <div className="flex items-center gap-5 lg:flex-col lg:items-start">
           <LetterTile text={song.title} size={96} className="rounded-[28px] lg:!size-40 lg:text-[80px]" />
           <div className="min-w-0 space-y-2">

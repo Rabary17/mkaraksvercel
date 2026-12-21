@@ -6,6 +6,11 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.7.1 — 21 décembre 2026
+
+- Nouveau : le nom de l'artiste, sur chaque ligne de titre (accueil, recherche, favoris, playlists, hors ligne), est un lien vers la page de l'artiste et tous ses karaokés. Toucher le reste de la ligne lance toujours la chanson.
+- Amélioré : les boutons « retour » sont de vraies flèches accompagnées du mot « Retour » (lecteur plein écran, fiche d'une chanson, playlist), au lieu d'un simple chevron.
+
 ## 1.7.0 — 21 décembre 2026
 
 - Nouveau : pagination de toutes les listes longues : titres d'un artiste et résultats de recherche (24 par page), favoris, playlists et leur contenu, titres téléchargés, et dans le back-office les karaokés (30), les messages (15), les bulletins de vote (25) et le journal des votes (20). La page reste dans l'adresse (`?page=2`) : un lien ou un rechargement la retrouve. La liste des utilisateurs du back-office, l'accueil et les artistes l'étaient déjà.
