@@ -58,6 +58,15 @@ function MiniPlayer() {
           <span className="hidden text-sm tabular-nums text-white/60 md:block">
             {formatTime(p.time)} / {formatTime(p.duration)}
           </span>
+          <button
+            onClick={p.replay}
+            disabled={busy || p.status === "error" || p.status === "login"}
+            className="grid size-10 shrink-0 place-items-center disabled:opacity-30"
+            aria-label="Rejouer le morceau"
+            title="Rejouer depuis le début"
+          >
+            <Icon name="replay" size={26} />
+          </button>
           <button onClick={p.prev} disabled={p.index <= 0} className="hidden size-10 place-items-center disabled:opacity-30 md:grid" aria-label="Précédent">
             <Icon name="skip_previous" filled size={28} />
           </button>
@@ -298,11 +307,20 @@ function FullPlayer() {
             <span>{formatTime(p.duration)}</span>
           </div>
           <div className="mt-3 flex items-center justify-between md:justify-center md:gap-10">
-            <button onClick={p.prev} disabled={p.index <= 0} className="grid size-12 place-items-center disabled:opacity-30" aria-label="Précédent">
+            <button onClick={p.prev} disabled={p.index <= 0} className="grid size-11 place-items-center disabled:opacity-30 md:size-12" aria-label="Précédent">
               <Icon name="skip_previous" filled size={32} />
             </button>
-            <button onClick={p.stop} className="grid size-12 place-items-center" aria-label="Arrêter">
+            <button onClick={p.stop} className="grid size-11 place-items-center md:size-12" aria-label="Arrêter">
               <Icon name="stop" filled size={30} />
+            </button>
+            <button
+              onClick={p.replay}
+              disabled={p.status === "loading" || p.status === "error" || p.status === "login"}
+              className="grid size-11 place-items-center disabled:opacity-30 md:size-12"
+              aria-label="Rejouer le morceau"
+              title="Rejouer depuis le début"
+            >
+              <Icon name="replay" size={30} />
             </button>
             <button
               onClick={p.toggle}
@@ -316,10 +334,10 @@ function FullPlayer() {
                 <Icon name={p.status === "playing" ? "pause" : "play_arrow"} filled size={44} />
               )}
             </button>
-            <button onClick={() => lib.toggleFavSong(song)} className="grid size-12 place-items-center" aria-label={isFav ? "Retirer des favoris" : "Ajouter aux favoris"}>
+            <button onClick={() => lib.toggleFavSong(song)} className="grid size-11 place-items-center md:size-12" aria-label={isFav ? "Retirer des favoris" : "Ajouter aux favoris"}>
               <Icon name="favorite" filled={isFav} size={30} className={isFav ? "text-pink" : ""} />
             </button>
-            <button onClick={p.next} disabled={p.index >= p.queue.length - 1} className="grid size-12 place-items-center disabled:opacity-30" aria-label="Suivant">
+            <button onClick={p.next} disabled={p.index >= p.queue.length - 1} className="grid size-11 place-items-center disabled:opacity-30 md:size-12" aria-label="Suivant">
               <Icon name="skip_next" filled size={32} />
             </button>
           </div>

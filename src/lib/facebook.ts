@@ -8,6 +8,7 @@ import { visualPath } from "@/lib/song-visual";
  * Variable : FACEBOOK_PAGE_TOKEN (jeton de PAGE longue durée, droit pages_manage_posts). Le jeton désigne déjà la page :
  * FACEBOOK_PAGE_ID est facultatif.
  * Sans elles, rien n'est publié et l'enregistrement de la chanson n'est jamais bloqué.
+ * La publication automatique se coupe d'un clic dans le back-office (voir getFacebookSettings).
  */
 const GRAPH = process.env.FACEBOOK_GRAPH_URL || "https://graph.facebook.com";
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || "https://mkaraks.com").replace(/\/$/, "");
@@ -21,6 +22,29 @@ export interface FacebookStatus {
 export type SongWithSocial = SongDoc & { social?: { facebook?: FacebookStatus } };
 
 export const facebookConfigured = () => Boolean(process.env.FACEBOOK_PAGE_TOKEN);
+
+/**
+ * Interrupteur de la publication AUTOMATIQUE (back-office → tableau de bord ou fiche d'un karaoké).
+ * Stocké dans Firestore (meta/facebook) : on le change sans redéployer. Sans réglage enregistré, la publication
+ * automatique est active (comportement d'origine). La publication manuelle depuis la fiche reste possible dans les deux cas.
+ */
+export interface FacebookSettings {
+  autopost: boolean;
+  updatedAt?: number;
+  updatedBy?: string;
+}
+const SETTINGS = () => adminDb.collection("meta").doc("facebook");
+
+export async function getFacebookSettings(): Promise<FacebookSettings> {
+  const d = (await SETTINGS().get()).data() as Partial<FacebookSettings> | undefined;
+  return { autopost: d?.autopost !== false, updatedAt: d?.updatedAt, updatedBy: d?.updatedBy };
+}
+
+export async function setFacebookAutopost(autopost: boolean, by?: string): Promise<FacebookSettings> {
+  const next: FacebookSettings = { autopost, updatedAt: Date.now(), ...(by ? { updatedBy: by } : {}) };
+  await SETTINGS().set({ autopost, updatedAt: next.updatedAt, updatedBy: by ?? null }, { merge: true });
+  return next;
+}
 
 /** Un karaoké est « publié » quand il a son audio ET ses paroles synchronisées. */
 export const isPublished = (s: Pick<SongDoc, "audio" | "lyrics">) => Boolean(s.audio && s.lyrics);
@@ -72,5 +96,12 @@ export async function autoPostIfPublished(before: SongWithSocial | null, after: 
   if (!facebookConfigured() || !isPublished(after)) return null;
   if (before && isPublished(before)) return null; // déjà sorti : on ne republie pas à chaque modification
   if (after.social?.facebook?.postId) return null;
+  // Interrupteur du back-office. Si on ne peut pas lire le réglage, on ne publie pas : mieux vaut un post manqué
+  // (publiable à la main depuis la fiche) qu'un post parti alors que l'administrateur l'avait coupé.
+  const settings = await getFacebookSettings().catch((e) => {
+    console.error("[facebook] réglage illisible, pas de publication automatique :", e);
+    return null;
+  });
+  if (!settings?.autopost) return null;
   return postSongToFacebook(after);
 }

@@ -6,6 +6,12 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.10.0 — 21 décembre 2026
+
+- Nouveau : **interrupteur de la publication automatique sur Facebook**. Sur le tableau de bord du back-office (et en haut de la section « Annonce Facebook » d'une fiche), un interrupteur active ou coupe l'annonce automatique des nouveaux karaokés, sans redéployer. Coupé, rien ne part tout seul (la publication à la main depuis la fiche reste possible) et les titres terminés pendant la pause ne sont pas annoncés après coup. Le réglage est enregistré dans Firestore (`meta/facebook`) avec la date et l'administrateur ; s'il est illisible, le site ne publie pas.
+- Nouveau : **fondus du son** à la pause (sortie en 0,3 s), à la reprise et au départ de chaque titre (entrée en 0,4 s), et au passage au titre suivant, précédent ou à un autre titre choisi dans une liste. Plusieurs appuis rapprochés sur « suivant » sont cumulés ; « pause » puis « lecture » tout de suite remonte simplement le volume.
+- Nouveau : bouton **Rejouer le morceau** (icône ↺) dans la mini-barre et dans le lecteur plein écran : le titre repart du début, même en pause ou terminé, et compte comme une nouvelle écoute. « Lecture » sur un titre terminé repart aussi du début.
+
 ## 1.9.0 — 21 décembre 2026
 
 - Nouveau : **demandes d'autorisation aux artistes**. Back-office → *Autorisations* (ou le lien « Autorisation de l'artiste » sur la fiche d'un karaoké) : on cherche un artiste, on enregistre son e-mail, on choisit les titres concernés, on ajoute si on veut un mot personnel, puis un clic envoie la demande. Sans e-mail, on prépare un lien à envoyer par WhatsApp, Messenger ou SMS. L'artiste ouvre son lien personnel, voit les titres et répond « J'autorise » ou « Je refuse » (il peut changer d'avis avec le même lien) ; l'équipe reçoit un e-mail d'information. Le suivi (en attente, autorisée, refusée, historique, commentaire) est visible au back-office et le nombre de demandes en attente sur le tableau de bord. Suivi seulement : une réponse ne retire ni n'ajoute aucune chanson toute seule.

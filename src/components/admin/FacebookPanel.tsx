@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Notice, api, fmtDate, useApi } from "@/components/admin/ui";
+import { FacebookSwitch } from "@/components/admin/FacebookSwitch";
 
 interface Status {
   postId?: string;
@@ -32,6 +33,7 @@ export function FacebookPanel({ songId, published, status, onPosted }: { songId:
   return (
     <section className="space-y-3">
       <h2 className="h-section">Annonce Facebook</h2>
+      <FacebookSwitch />
       <div className="card grid gap-5 p-5 md:grid-cols-[220px_1fr]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/api/visuel/${songId}`} alt="Visuel du post" width={220} height={220} className="aspect-square w-full rounded-2xl bg-sand" />
@@ -47,7 +49,7 @@ export function FacebookPanel({ songId, published, status, onPosted }: { songId:
             </Notice>
           )}
           {(error || status?.error) && <Notice kind="error">Dernière tentative en échec : {error ?? status?.error}</Notice>}
-          {!published && <p className="text-sm text-muted">Le post part tout seul dès que le karaoké a son audio et ses paroles synchronisées.</p>}
+          {!published && <p className="text-sm text-muted">Quand la publication automatique est activée, le post part tout seul dès que le karaoké a son audio et ses paroles synchronisées.</p>}
           <button onClick={post} disabled={busy || !data?.configured} className="btn-outline inline-flex h-11 items-center px-5 disabled:opacity-50">
             {busy ? "Publication…" : status?.postId ? "Publier à nouveau" : "Publier maintenant sur Facebook"}
           </button>

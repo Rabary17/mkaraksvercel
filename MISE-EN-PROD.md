@@ -149,6 +149,8 @@ Variables Vercel (toutes facultatives ; sans elles la fonction correspondante re
 
 Annonce Facebook : elle part une seule fois, quand le karaoké a son audio ET ses paroles synchronisées. Le visuel est `/api/visuel/{n°}` (fond différent selon la chanson). La fiche du karaoké dans le back-office montre le visuel, le texte, l'état, et permet de publier à la main.
 
+**Couper la publication automatique** : interrupteur « Publication automatique sur Facebook » en haut du tableau de bord (et sur chaque fiche de karaoké). Il s'applique tout de suite, sans redéploiement ; réglage enregistré dans Firestore (`meta/facebook`, champ `autopost`, actif tant qu'il n'a jamais été touché). Coupé, la publication à la main reste possible, et les karaokés terminés pendant la pause ne sont pas annoncés après coup (les publier à la main si besoin). Si le réglage ne peut pas être lu, le site ne publie pas.
+
 ## Régler sur ma voix (version d'essai)
 
 Lecteur → « Ton » → « Régler sur ma voix ». La musique se met en pause, la personne chante le refrain à sa façon (12 s au plus), et le karaoké est transposé de −6 à +5 demi-tons pour la suivre.

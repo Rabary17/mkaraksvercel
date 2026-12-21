@@ -6,6 +6,7 @@ import { getWeekly } from "@/lib/weekly";
 import { getStatsOverview } from "@/lib/stats";
 import { Icon } from "@/components/ui/Icon";
 import { ClearCacheButton } from "@/components/admin/ClearCacheButton";
+import { FacebookSwitch } from "@/components/admin/FacebookSwitch";
 
 async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
   try {
@@ -45,6 +46,8 @@ export default async function AdminHome() {
           <Icon name="add" size={22} /> Ajouter un karaoké
         </Link>
       </header>
+
+      <FacebookSwitch />
 
       {counts.total === 0 && (
         <Link href="/admin/import" className="flex items-center gap-3 rounded-2xl bg-ink p-5 font-bold text-white">

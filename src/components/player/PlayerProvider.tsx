@@ -35,6 +35,8 @@ interface PlayerState {
   play: (item: QueueItem, opts?: { queue?: QueueItem[]; startAt?: number }) => Promise<void>;
   toggle: () => void;
   stop: () => void;
+  /** Relance le titre depuis le début (et le lance s'il était en pause ou terminé). */
+  replay: () => void;
   next: () => void;
   prev: () => void;
   seek: (ratio: number) => void;
@@ -50,6 +52,15 @@ interface PlayerState {
 /** Taille du tampon de SoundTouch : ~0,37 s à 44,1 kHz. */
 const BUFFER = 16384;
 
+/**
+ * Fondus du volume (secondes). Courts pour que les boutons restent vifs, assez longs pour que
+ * la musique ne soit plus coupée net : sortie à la pause / au changement de titre, entrée à la reprise.
+ */
+const FADE_OUT = 0.3;
+const FADE_IN = 0.4;
+const FADE_QUICK = 0.18; // « rejouer » : fondu plus bref, on repart tout de suite
+const FADE_MARGIN_MS = 30;
+
 const PlayerCtx = createContext<PlayerState | null>(null);
 
 export function usePlayer() {
@@ -64,6 +75,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const shifter = useRef<PitchShifterT | null>(null);
   const loadToken = useRef(0);
   const pitchRef = useRef(0);
+  // Copies synchrones de l'état : les boutons peuvent être pressés deux fois dans le même rendu.
+  const statusRef = useRef<Status>("idle");
+  const indexRef = useRef(-1);
+  const queueRef = useRef<QueueItem[]>([]);
+  // Action différée le temps d'un fondu de sortie (pause, titre suivant/précédent, rejouer).
+  const job = useRef<{ kind: "pause" | "skip" | "replay"; timer: number; delta: number; fn: (delta: number) => void } | null>(null);
+  // Fondu d'entrée en attente du premier son réellement produit après (re)connexion.
+  const fadeInPending = useRef(false);
+  const fadeInFallback = useRef<number | null>(null);
 
   /* ---------------- Horloge lissée ----------------
    * SoundTouch ne publie sa position qu'une fois par tampon (~3 fois/s), et cette
@@ -132,9 +152,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     anchor.current = { pos: pos + bufferSec.current + latency, at: now };
   }, []);
 
-  const [queue, setQueue] = useState<QueueItem[]>([]);
-  const [index, setIndex] = useState(-1);
-  const [status, setStatus] = useState<Status>("idle");
+  const [queue, setQueueState] = useState<QueueItem[]>([]);
+  const [index, setIndexState] = useState(-1);
+  const [status, setStatusState] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -145,7 +165,91 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [ended, setEnded] = useState(0);
 
+  const setStatus = useCallback((v: Status) => {
+    statusRef.current = v;
+    setStatusState(v);
+  }, []);
+  const setIndex = useCallback((v: number) => {
+    indexRef.current = v;
+    setIndexState(v);
+  }, []);
+  const setQueue = useCallback((v: QueueItem[]) => {
+    queueRef.current = v;
+    setQueueState(v);
+  }, []);
+
   const current = index >= 0 ? queue[index] ?? null : null;
+
+  /* ---------------- Fondus ---------------- */
+  /** Annule l'action différée en cours (le volume n'est pas touché : c'est à l'appelant de le rétablir). */
+  const cancelJob = useCallback(() => {
+    if (job.current) window.clearTimeout(job.current.timer);
+    job.current = null;
+  }, []);
+
+  /** Lance `fn` dans `ms` millisecondes, à moins qu'une autre action ne la remplace ou l'annule. */
+  const startJob = useCallback(
+    (kind: "pause" | "skip" | "replay", ms: number, fn: (delta: number) => void, delta = 0) => {
+      cancelJob();
+      const timer = window.setTimeout(() => {
+        const d = job.current?.delta ?? delta;
+        job.current = null;
+        fn(d);
+      }, ms);
+      job.current = { kind, timer, delta, fn };
+    },
+    [cancelJob],
+  );
+
+  /** Exécute tout de suite la pause différée (avant un déplacement dans le titre, par exemple). */
+  const flushPause = useCallback(() => {
+    const j = job.current;
+    if (!j || j.kind !== "pause") return;
+    window.clearTimeout(j.timer);
+    job.current = null;
+    j.fn(0);
+  }, []);
+
+  /** Rampe linéaire du volume vers `target`, à partir de la valeur du moment (ni saut ni claquement). */
+  const ramp = useCallback((target: number, seconds: number, delay = 0) => {
+    const ctx = audioCtx.current;
+    const g = gain.current?.gain;
+    if (!ctx || !g) return;
+    const t = ctx.currentTime;
+    const from = g.value;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(from, t);
+    if (delay > 0) g.setValueAtTime(from, t + delay);
+    g.linearRampToValueAtTime(target, t + delay + seconds);
+  }, []);
+
+  /**
+   * Prépare un fondu d'entrée : volume à 0 maintenant, remontée dès que SoundTouch a produit son premier tampon
+   * (le son sort un tampon plus tard : remonter tout de suite ferait finir le fondu avant qu'on entende quoi que ce soit).
+   */
+  const armFadeIn = useCallback(() => {
+    const ctx = audioCtx.current;
+    const g = gain.current?.gain;
+    if (!ctx || !g) return;
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setValueAtTime(0, ctx.currentTime);
+    fadeInPending.current = true;
+    if (fadeInFallback.current !== null) window.clearTimeout(fadeInFallback.current);
+    fadeInFallback.current = window.setTimeout(() => {
+      fadeInFallback.current = null;
+      if (!fadeInPending.current) return;
+      fadeInPending.current = false;
+      ramp(1, FADE_IN);
+    }, 1500);
+  }, [ramp]);
+
+  const releaseFadeIn = useCallback(() => {
+    if (!fadeInPending.current) return;
+    fadeInPending.current = false;
+    if (fadeInFallback.current !== null) window.clearTimeout(fadeInFallback.current);
+    fadeInFallback.current = null;
+    ramp(1, FADE_IN, bufferSec.current);
+  }, [ramp]);
 
   const stopCurrent = useCallback(() => {
     const s = shifter.current;
@@ -158,6 +262,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => stopCurrent, [stopCurrent]);
+  useEffect(
+    () => () => {
+      if (job.current) window.clearTimeout(job.current.timer);
+      if (fadeInFallback.current !== null) window.clearTimeout(fadeInFallback.current);
+    },
+    [],
+  );
 
   // Temps pour l'interface (barre de progression, minutage) : 5 rafraîchissements/s.
   useEffect(() => {
@@ -201,6 +312,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     async (item: QueueItem, startAt = 0) => {
       const token = ++loadToken.current;
       heard.current = { token, sec: 0, sent: false };
+      cancelJob();
+      fadeInPending.current = false;
       stopCurrent();
       setStatus("loading");
       setError(null);
@@ -249,6 +362,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         s.on("play", (d) => {
           if (shifter.current !== s) return;
           anchor.current = { pos: d.timePlayed, at: performance.now() };
+          releaseFadeIn();
         });
         shifter.current = s;
         setLyrics(lyr);
@@ -259,6 +373,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (from) s.percentagePlayed = from / s.duration;
         resetClock(from);
         running.current = true;
+        armFadeIn(); // chaque titre démarre en fondu
         s.connect(gain.current);
         setStatus("playing");
       } catch (e) {
@@ -271,7 +386,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [stopCurrent, resetClock],
+    [stopCurrent, resetClock, cancelJob, armFadeIn, releaseFadeIn, setStatus],
   );
 
   // Enchaînement automatique à la fin d'un titre.
@@ -288,68 +403,154 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     async (item: QueueItem, opts?: { queue?: QueueItem[]; startAt?: number }) => {
       const q = opts?.queue?.length ? opts.queue : [item];
       const i = Math.max(0, q.findIndex((x) => x.songId === item.songId));
+      // Un autre titre est en train de sonner : on le laisse s'éteindre en fondu avant de changer.
+      if (statusRef.current === "playing" && shifter.current) {
+        cancelJob();
+        ramp(0, FADE_OUT);
+        await new Promise((r) => window.setTimeout(r, FADE_OUT * 1000 + FADE_MARGIN_MS));
+      }
       setQueue(q);
       setIndex(i);
       track("song_play", { ...songParams(q[i]), queue_size: q.length, page: location.pathname });
       await load(q[i], opts?.startAt);
     },
-    [load],
+    [load, cancelJob, ramp, setQueue, setIndex],
   );
+
+  /** Repart du début du titre (après un fondu de sortie s'il jouait). */
+  const replay = useCallback(() => {
+    const s = shifter.current;
+    if (statusRef.current === "loading") return;
+    if (!s) {
+      const cur = queueRef.current[indexRef.current];
+      if (cur) void load(cur);
+      return;
+    }
+    const restart = () => {
+      if (shifter.current !== s) return;
+      s.disconnect();
+      s.percentagePlayed = 0;
+      setEnded(0);
+      resetClock(0);
+      setTime(0);
+      heard.current = { token: loadToken.current, sec: 0, sent: false }; // une nouvelle écoute commence
+      void audioCtx.current?.resume();
+      running.current = true;
+      armFadeIn();
+      s.connect(gain.current!);
+      setStatus("playing");
+    };
+    if (statusRef.current === "playing") {
+      ramp(0, FADE_QUICK);
+      startJob("replay", FADE_QUICK * 1000 + FADE_MARGIN_MS, restart);
+    } else {
+      cancelJob();
+      restart();
+    }
+  }, [load, resetClock, armFadeIn, ramp, startJob, cancelJob, setStatus]);
 
   const toggle = useCallback(() => {
     const s = shifter.current;
     if (!s || !gain.current) return;
-    if (status === "playing") {
-      // Les tampons déjà calculés mais pas encore entendus sont perdus à la
-      // déconnexion : on recule la source jusqu'au son réellement entendu, sinon
+    if (statusRef.current === "playing") {
+      // Pause : le volume descend en fondu, puis seulement la source est coupée. Les tampons déjà calculés mais pas
+      // encore entendus sont perdus à la déconnexion : on recule la source jusqu'au son réellement entendu, sinon
       // la reprise sauterait ~0,7 s de chanson.
-      const heard = getTime();
-      s.disconnect();
-      running.current = false;
-      frozen.current = heard;
-      s.percentagePlayed = Math.min(1, heard / s.duration);
-      setTime(heard);
-      setStatus("paused");
+      const from = getTime();
+      setStatus("paused"); // le bouton réagit tout de suite ; le son finit de s'éteindre
+      ramp(0, FADE_OUT);
+      startJob("pause", FADE_OUT * 1000 + FADE_MARGIN_MS, () => {
+        if (shifter.current !== s) return;
+        const at = Math.min(Math.max(getTime(), from), from + FADE_OUT + 0.1, s.duration);
+        s.disconnect();
+        running.current = false;
+        frozen.current = at;
+        s.percentagePlayed = Math.min(1, at / s.duration);
+        setTime(at);
+      });
+    } else if (job.current?.kind === "pause") {
+      // Reprise pendant le fondu de sortie : la source tourne encore, il suffit de remonter le volume.
+      cancelJob();
+      ramp(1, FADE_IN);
+      setStatus("playing");
     } else {
+      if (frozen.current >= s.duration - 0.1) {
+        replay(); // titre terminé : « lecture » repart du début
+        return;
+      }
+      cancelJob();
       void audioCtx.current?.resume();
       resetClock(frozen.current);
       running.current = true;
+      armFadeIn();
       s.connect(gain.current);
       setStatus("playing");
     }
-  }, [status, getTime, resetClock]);
+  }, [getTime, resetClock, ramp, startJob, cancelJob, armFadeIn, replay, setStatus]);
 
   const stop = useCallback(() => {
     const s = shifter.current;
     if (!s) return;
-    s.disconnect();
-    s.percentagePlayed = 0;
-    running.current = false;
-    resetClock(0);
-    setTime(0);
-    setStatus("paused");
-  }, [resetClock]);
+    const finish = () => {
+      if (shifter.current !== s) return;
+      s.disconnect();
+      s.percentagePlayed = 0;
+      running.current = false;
+      resetClock(0);
+      setTime(0);
+      setStatus("paused");
+    };
+    if (statusRef.current === "playing") {
+      setStatus("paused");
+      ramp(0, FADE_OUT);
+      startJob("pause", FADE_OUT * 1000 + FADE_MARGIN_MS, finish);
+    } else {
+      cancelJob();
+      finish();
+    }
+  }, [resetClock, ramp, startJob, cancelJob, setStatus]);
 
   const go = useCallback(
     (delta: number) => {
-      const i = index + delta;
-      if (i < 0 || i >= queue.length) return;
-      setIndex(i);
-      void load(queue[i]);
+      const q = queueRef.current;
+      const pending = job.current?.kind === "skip" ? job.current : null;
+      const target = indexRef.current + (pending?.delta ?? 0) + delta;
+      if (target < 0 || target >= q.length) return;
+      if (pending) {
+        pending.delta += delta; // appuis rapprochés : on cumule, un seul changement de titre
+        return;
+      }
+      const run = (d: number) => {
+        if (d === 0) {
+          ramp(1, FADE_IN); // « suivant » puis « précédent » : on reste sur le titre en cours
+          return;
+        }
+        const i = indexRef.current + d;
+        setIndex(i);
+        void load(queueRef.current[i]);
+      };
+      if (statusRef.current !== "playing" || !shifter.current) {
+        cancelJob();
+        run(delta);
+        return;
+      }
+      ramp(0, FADE_OUT); // le titre en cours s'éteint en fondu, puis le suivant démarre en fondu
+      startJob("skip", FADE_OUT * 1000 + FADE_MARGIN_MS, run, delta);
     },
-    [index, queue, load],
+    [load, ramp, startJob, cancelJob, setIndex],
   );
 
   const seek = useCallback((ratio: number) => {
     const s = shifter.current;
     if (!s) return;
+    flushPause(); // une pause en cours de fondu est terminée avant de se déplacer
     const r = Math.min(1, Math.max(0, ratio));
     s.percentagePlayed = r;
     const wasRunning = running.current;
     resetClock(s.duration * r);
     running.current = wasRunning;
     setTime(s.duration * r);
-  }, [resetClock]);
+  }, [resetClock, flushPause]);
 
   const setPitch = useCallback((semitones: number) => {
     const v = Math.max(-6, Math.min(6, semitones));
@@ -377,6 +578,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         play,
         toggle,
         stop,
+        replay,
         next: () => go(1),
         prev: () => go(-1),
         seek,
