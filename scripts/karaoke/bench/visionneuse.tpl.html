@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Visionneuse de notes — banc d'essai</title>
+<style>
+  body{font:14px system-ui;margin:0;background:#12121a;color:#eee}
+  header{padding:.6rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+  select,button{font:inherit;padding:.3rem .6rem}
+  canvas{display:block;width:100%}
+  #roll{height:300px;background:#1b1b27}
+  #clavier{height:90px;background:#222}
+  small{opacity:.7}
+</style>
+<header>
+  <b>Notes</b>
+  <label>Piste <select id="piste"></select></label>
+  <label>Transposition <select id="ton"></select></label>
+  <button id="jouer">▶ Lecture</button>
+  <small>Piano-roll : notes à venir à droite du trait. Clavier : notes jouées en ce moment. Les notes sont automatiques (non corrigées).</small>
+</header>
+<canvas id="roll" height="300"></canvas>
+<canvas id="clavier" height="90"></canvas>
+<audio id="a"></audio>
+<script>
+const NOTES = __NOTES__;
+const AUDIO = __AUDIO__;
+const a = document.getElementById("a"), roll = document.getElementById("roll"), kb = document.getElementById("clavier");
+const selP = document.getElementById("piste"), selT = document.getElementById("ton");
+for (const k of Object.keys(NOTES)) selP.add(new Option(k + " (" + NOTES[k].length + " notes)", k));
+for (let i = -8; i <= 8; i++) selT.add(new Option((i > 0 ? "+" : "") + i + " demi-tons", i));
+selT.value = 0;
+function charger() { a.src = AUDIO[selP.value]; }
+selP.onchange = charger; charger();
+document.getElementById("jouer").onclick = () => (a.paused ? a.play() : a.pause());
+const FENETRE = 6; // secondes visibles à droite du trait
+function dessiner() {
+  const dpr = devicePixelRatio || 1;
+  for (const c of [roll, kb]) { c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr; }
+  const t = a.currentTime, tr = +selT.value, notes = NOTES[selP.value] || [];
+  const lo = Math.min(...notes.map(n => n[2]), 60) + tr - 2, hi = Math.max(...notes.map(n => n[2]), 72) + tr + 2;
+  const W = roll.width, H = roll.height, haut = H / (hi - lo + 1);
+  const g = roll.getContext("2d"); g.clearRect(0, 0, W, H);
+  const xt = s => W * 0.15 + (s - t) / FENETRE * W * 0.85;
+  const actives = new Set();
+  for (const [d, du, p, v] of notes) {
+    if (d > t + FENETRE || d + du < t - 2) continue;
+    const y = H - (p + tr - lo + 1) * haut, x = xt(d), w = Math.max(2, du / FENETRE * W * 0.85);
+    const on = d <= t && t <= d + du; if (on) actives.add(p + tr);
+    g.fillStyle = on ? "#ffd166" : (d > t ? "#6c8cff" : "#445"); g.fillRect(x, y, w, haut - 1);
+  }
+  g.fillStyle = "#f55"; g.fillRect(W * 0.15, 0, 2, H);
+  // clavier virtuel
+  const k = kb.getContext("2d"), KW = kb.width, KH = kb.height;
+  k.clearRect(0, 0, KW, KH);
+  const debut = lo - (lo % 12), fin = hi + (12 - hi % 12), blanches = [];
+  for (let p = debut; p <= fin; p++) if (![1, 3, 6, 8, 10].includes(p % 12)) blanches.push(p);
+  const bw = KW / blanches.length;
+  blanches.forEach((p, i) => { k.fillStyle = actives.has(p) ? "#ffd166" : "#f4f4f4"; k.fillRect(i * bw, 0, bw - 1, KH); });
+  blanches.forEach((p, i) => { if ([0, 2, 5, 7, 9].includes(p % 12)) { const n = p + 1; k.fillStyle = actives.has(n) ? "#ffb703" : "#111"; k.fillRect(i * bw + bw * 0.65, 0, bw * 0.7, KH * 0.6); } });
+  requestAnimationFrame(dessiner);
+}
+dessiner();
+</script>

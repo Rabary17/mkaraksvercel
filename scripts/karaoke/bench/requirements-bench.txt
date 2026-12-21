@@ -1,0 +1,8 @@
+# En plus de scripts/karaoke/requirements.txt (torch, demucs, librosa, soundfile, imageio-ffmpeg)
+scipy
+numpy
+# Séparation voix lead / chœurs (modèle karaoké RoFormer)
+audio-separator[cpu]
+audioread
+# Notes de la basse et des autres instruments (facultatif ; la voix n'en a pas besoin)
+basic-pitch

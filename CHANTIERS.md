@@ -3,23 +3,32 @@
 Registre des grands chantiers. À mettre à jour à la fin de chaque travail.
 **Règle : à chaque fin de travaux, rappeler l'état du chantier TV (chantier C).**
 
-Dernière mise à jour : 21 décembre 2026 (version 1.10.0).
+Dernière mise à jour : 21 décembre 2026 (version 1.10.1).
 
 ## Déjà livré (voir CHANGELOG.md pour le détail)
 
 Catalogue Firestore, back-office, connexion Facebook et Google, lecteur et PWA, formulaire de contact, jeu de vote, playlist hebdomadaire, création automatique de karaokés (GitHub Actions + programme YouTube sur PC), pagination, statistiques d'usage (1.8.0), demandes d'autorisation aux artistes (1.9.0), interrupteur Facebook, fondus du son et bouton rejouer (1.10.0).
 
-## A. Qualité du ton et pistes séparées (EN PRÉPARATION)
+## A. Qualité du ton et pistes séparées (EN COURS — phase 0)
 
-Problème : au-delà de ±3 demi-tons, le moteur actuel (SoundTouch) dégrade le son, surtout batterie et attaques.
+Problème : au-dessus de ±3 demi-tons, le moteur actuel (SoundTouch) dégrade le son, surtout batterie et attaques.
 Principe : garder les pistes séparées au lieu de les additionner, transposer chaque piste avec la bonne méthode, et rendre le résultat côté serveur.
 
-- Phase 0 — Banc d'essai (3 à 5 morceaux de styles différents) : comparer le moteur actuel, un meilleur moteur, et batterie fixe ; choisir les modèles de séparation ; mesurer temps de calcul et coût ; vérifier les droits. Critère de passage : écoute à l'aveugle nettement meilleure à +4 et +6.
-- Phase 1 — Pipeline v2 : pistes batterie, basse, guitare, claviers, autres, voix lead, voix chœurs ; contrôle « tout allumé = instrumental actuel » ; détection des pistes présentes ; archivage des pistes d'origine (privé) ; manifeste enrichi. L'ancien fichier `audio` reste la lecture par défaut.
-- Phase 2 — Rendu du ton côté serveur : batterie jamais transposée, basse replacée à la bonne octave, reste transposé avec un moteur de qualité ; calcul à la demande puis mis en cache ; le lecteur reçoit un seul fichier (compatible TV).
-- Phase 3 — Notes : extraction par instrument (mélodie chantée, basse, claviers, guitare, rythme), calage sur la grille des temps, correction possible au back-office.
-- Phase 4 — Mode musicien : lecteur multipistes (couper ou régler le volume de chaque instrument, voix lead seule, chœurs), clavier virtuel avec les notes, entraînement.
-- Phase 5 — Reprise du catalogue existant (les karaokés importés de WordPress n'ont que l'instrumental : pas de voix lead/chœurs pour eux) et extension du texte de la demande d'autorisation aux artistes (pistes séparées et notes).
+Décisions prises (21 décembre 2026) :
+- On part de la **qualité**, pas de la quantité : compression au maximum **sans perte audible** (le banc d'essai compare MP3, AAC et Opus à l'écoute).
+- **Le catalogue sera refait entièrement** une fois le processus validé : aucune conversion de l'ancien catalogue (instrumentaux seuls) n'est prévue.
+- Les **notes de la voix** serviront aux **concours** : chaque note chantée par l'utilisateur sera comparée à celle de l'original pour donner une note.
+
+Phases :
+- Phase 0 — **Banc d'essai** (`scripts/karaoke/bench/`, mode d'emploi dans son README) : 3 à 5 chansons complètes de styles différents ; comparer les modèles de séparation, le ton (moteur actuel / Rubber Band / batterie fixe + basse replacée), les notes, la compression ; mesurer temps de calcul et coût ; vérifier les droits. Critère de passage : écoute à l'aveugle nettement meilleure à +4 et +6. **Kit livré, à lancer sur de vraies chansons.**
+- Phase 1 — Pipeline v2 : pistes batterie, basse, guitare, claviers, autres, voix lead, voix chœurs ; contrôle « tout allumé = mix » ; détection des pistes présentes ; archivage privé des pistes d'origine ; manifeste enrichi.
+- Phase 2 — Rendu du ton côté serveur : batterie jamais transposée, basse replacée à la bonne octave, reste transposé avec un moteur de qualité ; calcul à la demande puis cache ; le lecteur reçoit un seul fichier (compatible TV).
+- Phase 3 — Notes : voix (contour toutes les 20 ms + notes), basse, claviers, guitare ; correction possible au back-office.
+- Phase 4 — Mode musicien : lecteur multipistes, clavier virtuel, voix lead seule ou chœurs avec volume.
+- Phase 5 — Score de concours karaoké : micro du chanteur comparé au contour de la voix originale.
+- Phase 6 — Droits : étendre la demande d'autorisation aux artistes (pistes séparées, notes, concours).
+
+Point technique à trancher en phase 0 : décoder plusieurs pistes en même temps coûte de la mémoire (≈ 85 Mo par piste de 4 min décodée), ce qui est une limite des appareils et non de la bande passante.
 
 ## B. Mode musicien (dépend de A)
 
