@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.7.4 — 21 décembre 2026
+
+- Amélioré : quand YouTube refuse le téléchargement (« confirmez que vous n'êtes pas un robot »), le message affiché sur la fiche explique que le programme ne contourne pas cette protection et renvoie vers l'onglet « Fichier audio ».
+
 ## 1.7.3 — 21 décembre 2026
 
 - Correctif : le programme YouTube du PC (`youtube_agent.py`) échouait sous Windows avec « certificate has expired » (un vieux certificat racine du PC, alors que le site est valide). Il utilise maintenant les certificats du paquet `certifi` (ajouté à `requirements-agent.txt` et au `.bat`) ; la vérification du certificat n'est jamais désactivée. En cas de nouvel échec de ce type, le message indique quoi faire.

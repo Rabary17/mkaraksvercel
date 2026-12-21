@@ -86,8 +86,8 @@ def message_clair(erreur: Exception) -> str:
     texte = str(erreur)
     bas = texte.lower()
     if "sign in" in bas or "not a bot" in bas or "confirm you" in bas:
-        return ("YouTube demande une vérification (« êtes-vous un robot ? ») pour cette vidéo. Ouvre-la une fois dans ton navigateur, "
-                "réessaie ; sinon dépose le fichier audio à la main depuis la fiche.")
+        return ("YouTube refuse le téléchargement automatique de cette vidéo (vérification « êtes-vous un robot ? »). "
+                "Ce programme ne contourne pas cette protection : dépose le fichier audio de la chanson depuis la fiche, onglet « Fichier audio ».")
     if "private" in bas or "unavailable" in bas or "not available" in bas:
         return "Vidéo privée ou indisponible."
     if "copyright" in bas or "blocked" in bas:
