@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import ssl
 import sys
 import tempfile
 import time
@@ -48,6 +49,24 @@ SITE = os.environ.get("SITE_URL", "https://mkaraks.com").rstrip("/")
 TOKEN = os.environ.get("KARAOKE_WORKER_TOKEN", "")
 
 
+def contexte_ssl() -> ssl.SSLContext:
+    """Certificats de confiance : ceux de `certifi` s'il est installé, sinon ceux de Windows.
+
+    Sous Windows, Python lit le magasin du système ; s'il contient un vieux certificat racine expiré
+    (typique : ancien « ISRG Root X1 » croisé), la connexion échoue avec « certificate has expired »
+    alors que le site est valide. `certifi` évite ce piège. La vérification n'est jamais désactivée.
+    """
+    try:
+        import certifi  # type: ignore
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:  # noqa: BLE001
+        return ssl.create_default_context()
+
+
+SSL_CTX = contexte_ssl()
+
+
 def appel(chemin: str, corps: dict | None = None, delai: int = 60) -> dict:
     req = urllib.request.Request(
         f"{SITE}/api/worker/karaoke{chemin}",
@@ -56,7 +75,7 @@ def appel(chemin: str, corps: dict | None = None, delai: int = 60) -> dict:
         headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "User-Agent": "mkaraks-youtube-agent"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=delai) as r:
+        with urllib.request.urlopen(req, timeout=delai, context=SSL_CTX) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="ignore")[:300]
@@ -125,7 +144,7 @@ def traiter(demande: dict) -> bool:
             etape("Envoi de l'audio au site…")
             session = appel(f"/{job}", {"action": "source-upload", "ext": fichier.suffix.lower()})
             req = urllib.request.Request(session["uploadUrl"], data=fichier.read_bytes(), method="PUT", headers={"Content-Type": "application/octet-stream"})
-            with urllib.request.urlopen(req, timeout=600) as r:
+            with urllib.request.urlopen(req, timeout=600, context=SSL_CTX) as r:
                 if r.status >= 300:
                     raise RuntimeError(f"Dépôt refusé par le bucket ({r.status}).")
             appel(f"/{job}", {"action": "source-ready", "path": session["path"]})
@@ -156,6 +175,10 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             if a.once:
                 print("Impossible de joindre le site :", e)
+                if "CERTIFICATE" in str(e).upper():
+                    print("→ Le certificat du site est valide ; c'est le magasin de certificats de ce PC qui est en cause.")
+                    print("  Installe les certificats de référence puis relance :  pip install -U certifi")
+                    print("  Vérifie aussi que la date et l'heure du PC sont exactes.")
                 return 1
             print("  site injoignable, nouvel essai :", e)
             demandes = []

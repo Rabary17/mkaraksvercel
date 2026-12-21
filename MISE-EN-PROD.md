@@ -184,7 +184,7 @@ Dans « Créer le karaoké automatiquement », l'onglet **Lien YouTube** enregis
 Une seule fois, sur ton PC (Python 3 installé) :
 
 1. Dans le dossier du projet, créer le fichier `scripts/karaoke/.agent.env` (ignoré par Git) contenant une ligne : `KARAOKE_WORKER_TOKEN=` suivie du même secret que sur Vercel et GitHub. `SITE_URL=https://mkaraks.com` est la valeur par défaut.
-2. Installer yt-dlp : `pip install -U yt-dlp` (ou double-cliquer `scripts/karaoke/youtube_agent.bat`, qui le met à jour à chaque lancement).
+2. Installer yt-dlp et certifi : `pip install -U yt-dlp certifi` (certifi évite l'erreur « certificate has expired » sous Windows) (ou double-cliquer `scripts/karaoke/youtube_agent.bat`, qui le met à jour à chaque lancement).
 
 À chaque chanson : après avoir envoyé la demande depuis la fiche, lancer `python scripts/karaoke/youtube_agent.py --once` (ou le `.bat`, qui reste ouvert et vérifie toutes les 20 secondes). Le programme prend la demande, télécharge l'audio (20 minutes maximum, pas de playlist), l'envoie et affiche le résultat ; la fiche suit l'avancement.
 
