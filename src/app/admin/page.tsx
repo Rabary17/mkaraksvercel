@@ -20,12 +20,13 @@ async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
 const cachedStats = unstable_cache(() => getStatsOverview(30), ["admin-stats", "home"], { revalidate: 300, tags: ["admin-stats"] });
 
 export default async function AdminHome() {
-  const [counts, users, unread, weekly, stats] = await Promise.all([
+  const [counts, users, unread, weekly, stats, pendingAuth] = await Promise.all([
     safe(getCatalogueCounts(), { jouables: 0, total: 0 }),
     safe(adminDb.collection("users").count().get().then((s) => s.data().count), 0),
     safe(adminDb.collection("contactMessages").where("read", "==", false).count().get().then((s) => s.data().count), 0),
     safe(getWeekly(), null),
     safe(cachedStats(), null),
+    safe(adminDb.collection("artistAuth").where("status", "==", "pending").count().get().then((s) => s.data().count), 0),
   ]);
 
   const cards = [
@@ -33,6 +34,7 @@ export default async function AdminHome() {
     { href: "/admin/karaokes", icon: "lyrics", label: "Titres au catalogue", value: counts.total, bg: "bg-yellow" },
     { href: "/admin/utilisateurs", icon: "group", label: "Comptes", value: users, bg: "bg-teal" },
     { href: "/admin/messages", icon: "mail", label: "Messages non lus", value: unread, bg: "bg-lilac" },
+    { href: "/admin/autorisations", icon: "verified_user", label: "Autorisations en attente", value: pendingAuth, bg: "bg-white" },
   ];
 
   return (
@@ -50,7 +52,7 @@ export default async function AdminHome() {
         </Link>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-5">
         {cards.map((c) => (
           <Link key={c.label} href={c.href} className={`rounded-[22px] p-5 transition hover:-translate-y-0.5 hover:shadow-lg ${c.bg}`}>
             <Icon name={c.icon} size={28} />

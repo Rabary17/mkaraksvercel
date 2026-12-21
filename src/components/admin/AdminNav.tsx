@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/admin/semaine", label: "Les 5 de la semaine", icon: "star" },
   { href: "/admin/propositions", label: "Vote de la semaine", icon: "how_to_vote" },
   { href: "/admin/statistiques", label: "Statistiques", icon: "insights" },
+  { href: "/admin/autorisations", label: "Autorisations", icon: "verified_user" },
   { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "group" },
   { href: "/admin/messages", label: "Messages", icon: "mail" },
   { href: "/admin/paroles", label: "Nettoyage paroles", icon: "cleaning_services" },

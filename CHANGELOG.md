@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.9.0 — 21 décembre 2026
+
+- Nouveau : **demandes d'autorisation aux artistes**. Back-office → *Autorisations* (ou le lien « Autorisation de l'artiste » sur la fiche d'un karaoké) : on cherche un artiste, on enregistre son e-mail, on choisit les titres concernés, on ajoute si on veut un mot personnel, puis un clic envoie la demande. Sans e-mail, on prépare un lien à envoyer par WhatsApp, Messenger ou SMS. L'artiste ouvre son lien personnel, voit les titres et répond « J'autorise » ou « Je refuse » (il peut changer d'avis avec le même lien) ; l'équipe reçoit un e-mail d'information. Le suivi (en attente, autorisée, refusée, historique, commentaire) est visible au back-office et le nombre de demandes en attente sur le tableau de bord. Suivi seulement : une réponse ne retire ni n'ajoute aucune chanson toute seule.
+
 ## 1.8.0 — 21 décembre 2026
 
 - Nouveau : **statistiques d'usage**, réservées aux administrateurs. Chaque chanson a un compteur d'écoutes : un titre compte comme « chanté » après 30 secondes de lecture, une fois par personne et par demi-heure. Le back-office a un onglet *Statistiques* (écoutes par jour, chansons et artistes les plus chantés, utilisateurs qui chantent le plus, inscriptions, chanteurs actifs, méthode d'inscription, favoris et playlists, heures, appareils, pays, export CSV) et un résumé « Usage » sur le tableau de bord. La fiche d'un karaoké affiche son nombre d'écoutes.

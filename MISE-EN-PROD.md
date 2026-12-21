@@ -103,6 +103,15 @@ Firebase → Authentication → Modèles :
 - **Suppression d'un compte** : supprimer aussi ses écoutes (`plays` où `uid` = le compte). Les compteurs agrégés restent (ils ne sont pas nominatifs).
 - Les jours sont comptés en **UTC** ; les heures sont converties à l'heure de l'appareil de l'administrateur.
 
+## Autorisations des artistes
+
+- **Où** : back-office → *Autorisations*. On cherche l'artiste, on enregistre son e-mail, on coche les titres, on envoie. Rien ne part sans clic sur « Envoyer la demande par e-mail » (une confirmation est demandée) ; « Préparer un lien à partager » ne contacte personne.
+- **E-mail** : utilise le même service que le formulaire de contact (Gmail à connecter dans *Messages*, sinon Resend/SMTP). Tant qu'aucun service n'est configuré, l'envoi échoue avec un message clair et rien n'est marqué comme demandé ; le lien à copier reste utilisable. Les réponses de l'artiste à l'e-mail arrivent sur l'adresse de contact (`CONTACT_TO`).
+- **Page de réponse** : `/autorisation/<artiste>/<jeton>`, jamais indexée ; le jeton est un secret de 192 bits propre à l'artiste (le renvoyer réutilise le même lien). Pour qu'il ne serve plus, supprimer le document de l'artiste dans la collection Firestore `artistAuth`.
+- **Effet de la réponse** : suivi seulement. Une réponse met à jour le statut et prévient l'équipe par e-mail ; aucun karaoké n'est retiré ou publié automatiquement.
+- **Données** : collection `artistAuth/<slug>` (e-mail de l'artiste, titres concernés, statut, réponse, historique).
+- **Rappel** : cette fonction recueille un accord, elle ne remplace pas un contrat. En cas de doute sur les droits (auteur, compositeur, producteur de l'enregistrement original), demander conseil à un juriste.
+
 ## Le vote de la semaine
 
 Heures de Madagascar ; réglables dans `src/lib/contest-rules.ts` (`CONTEST`).

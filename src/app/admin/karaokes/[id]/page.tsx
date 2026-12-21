@@ -83,6 +83,12 @@ export default function EditSong() {
         </div>
       </PageTitle>
 
+      {song.artist && (
+        <Link href={`/admin/autorisations/${song.artist.slug}`} className="inline-flex items-center gap-2 font-bold text-pink">
+          <Icon name="verified_user" size={20} /> Autorisation de l’artiste : voir ou demander
+        </Link>
+      )}
+
       <section className="space-y-3">
         <div className="flex items-center gap-3">
           <h2 className="h-section">Fichiers du karaoké</h2>
