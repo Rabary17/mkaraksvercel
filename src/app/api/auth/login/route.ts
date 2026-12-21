@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import { FirebaseError } from "firebase-admin";
+import { adminEmails } from "@/lib/admin";
 
 export async function POST(req: Request) {
   try {
@@ -53,7 +54,11 @@ export async function POST(req: Request) {
       expiresIn: 60 * 60 * 24 * 7 * 1000,
     });
 
-    const response = NextResponse.json({ user });
+    // Sert uniquement à choisir la page d'arrivée après connexion (la vraie vérification reste côté serveur, sur /admin).
+    const email = (decodedToken.email || "").toLowerCase();
+    const admin = !!email && decodedToken.email_verified === true && adminEmails().includes(email);
+
+    const response = NextResponse.json({ user, admin });
     response.cookies.set("__session", sessionCookie, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

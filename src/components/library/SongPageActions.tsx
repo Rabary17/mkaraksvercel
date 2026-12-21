@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { loginHref } from "@/lib/client/login-url";
 import type { SongLite } from "@/lib/client/db";
 import { usePlayer } from "@/components/player/PlayerProvider";
 import { useLibrary } from "@/components/providers/LibraryProvider";
@@ -24,7 +25,7 @@ export function SongPageActions({ song }: { song: SongLite }) {
     try {
       await lib.download(song);
     } catch (e) {
-      if (e instanceof LoginRequiredError) router.push("/connexion");
+      if (e instanceof LoginRequiredError) router.push(loginHref());
       else if (e instanceof WifiOnlyError) alert("Téléchargement en Wi-Fi seulement : connecte-toi à un Wi-Fi ou change le réglage dans « Hors ligne ».");
       else alert("Le téléchargement a échoué. Réessaie.");
     }
@@ -57,7 +58,7 @@ export function SongPageActions({ song }: { song: SongLite }) {
         <button onClick={() => lib.toggleFavSong(song)} className="icon-btn size-14" aria-label={isFav ? "Retirer des favoris" : "Ajouter aux favoris"}>
           <Icon name="favorite" filled={isFav} size={26} className="text-pink" />
         </button>
-        <button onClick={() => (lib.loggedIn ? setPlOpen(true) : router.push("/connexion"))} className="icon-btn size-14" aria-label="Ajouter à une playlist">
+        <button onClick={() => (lib.loggedIn ? setPlOpen(true) : router.push(loginHref()))} className="icon-btn size-14" aria-label="Ajouter à une playlist">
           <Icon name="playlist_add" size={26} />
         </button>
       </div>

@@ -21,6 +21,7 @@ export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(clientAuth(), async (firebaseUser) => {
@@ -41,6 +42,8 @@ export function useAuth() {
             await signOut(clientAuth()).catch(() => {});
             return;
           }
+          const data = (await res.json().catch(() => null)) as { admin?: boolean } | null;
+          setIsAdmin(data?.admin === true);
           window.dispatchEvent(new Event(SESSION_EVENT));
           setUser(firebaseUser);
         } catch (err) {
@@ -142,5 +145,5 @@ export function useAuth() {
     }
   }, []);
 
-  return { user, loading, error, login, register, loginWithGoogle, loginWithFacebook, logout };
+  return { user, isAdmin, loading, error, login, register, loginWithGoogle, loginWithFacebook, logout };
 }

@@ -6,6 +6,11 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.6.0 — 21 décembre 2026
+
+- Nouveau : quand un visiteur non connecté est invité à se connecter (lecteur, favoris, playlists, téléchargement, bouton « Se connecter »), il revient après connexion ou inscription à la page où il était, et non plus à l'accueil.
+- Nouveau : un administrateur qui se connecte sans page d'origine arrive directement dans le tableau de bord (`/admin`).
+
 ## 1.5.2 — 21 décembre 2026
 
 - Correctif : la page de connexion se rafraîchissait en boucle (`/connexion?suite=/admin`) quand le compte connecté n'avait pas accès au back-office, ou quand le serveur refusait de créer la session. Un compte non administrateur voit maintenant « Accès refusé » avec un bouton « Changer de compte », et une session refusée affiche une erreur au lieu de boucler.

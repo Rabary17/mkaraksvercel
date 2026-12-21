@@ -1,24 +1,28 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Blobs, Logo } from "@/components/ui/Blobs";
 import { useAuth } from "@/hooks/useAuth";
 import { SocialButtons } from "@/components/auth/SocialButtons";
+import { useReturnTo } from "@/hooks/useReturnTo";
+import { loginHref } from "@/lib/client/login-url";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { register, loginWithGoogle, loginWithFacebook, loading, error, user } = useAuth();
+  const { register, loginWithGoogle, loginWithFacebook, loading, error, user, isAdmin } = useAuth();
+  const { ready, suite } = useReturnTo();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
-  if (user) {
-    router.push("/");
-    return null;
-  }
+  useEffect(() => {
+    if (ready && user) router.replace(suite ?? (isAdmin ? "/admin" : "/"));
+  }, [ready, user, suite, isAdmin, router]);
+
+  if (user) return null;
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -141,7 +145,7 @@ export default function RegisterPage() {
           </div>
           <SocialButtons onGoogle={handleGoogleLogin} onFacebook={handleFacebookLogin} disabled={loading} />
 
-          <Link href="/connexion" className="btn-outline w-full">
+          <Link href={suite ? loginHref(suite) : "/connexion"} className="btn-outline w-full">
             J&rsquo;ai déjà un compte
           </Link>
         </div>

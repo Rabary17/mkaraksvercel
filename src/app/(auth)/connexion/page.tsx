@@ -5,32 +5,25 @@ import { useEffect, useState } from "react";
 import { Blobs, Logo } from "@/components/ui/Blobs";
 import { useAuth } from "@/hooks/useAuth";
 import { SocialButtons } from "@/components/auth/SocialButtons";
+import { useReturnTo } from "@/hooks/useReturnTo";
+import { loginHref } from "@/lib/client/login-url";
 
 const LOST_PASSWORD_URL = process.env.NEXT_PUBLIC_LOST_PASSWORD_URL || "/mot-de-passe-oublie";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, loginWithGoogle, loginWithFacebook, logout, loading, error, user } = useAuth();
+  const { login, loginWithGoogle, loginWithFacebook, logout, loading, error, user, isAdmin } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-  const [suite, setSuite] = useState("/");
-  const [refuse, setRefuse] = useState(false);
+  const { ready, suite: suiteParam, refuse } = useReturnTo();
+  const suite = suiteParam ?? "/";
 
+  // Connecté : retour à la page d'origine ; sans page d'origine, un administrateur arrive dans le
+  // tableau de bord. Pas de redirection si le serveur vient de refuser ce compte (sinon boucle).
   useEffect(() => {
-    // ?suite=/admin : retour à la page demandée (chemins internes uniquement).
-    const params = new URLSearchParams(window.location.search);
-    const s = params.get("suite");
-    setSuite(s && s.startsWith("/") && !s.startsWith("//") ? s : "/");
-    setRefuse(params.get("acces") === "refuse");
-    setReady(true);
-  }, []);
-
-  // Connecté : retour à la page demandée, sauf si le serveur vient de la refuser à ce compte.
-  useEffect(() => {
-    if (ready && user && !refuse) router.replace(suite);
-  }, [ready, user, refuse, suite, router]);
+    if (ready && user && !refuse) router.replace(suiteParam ?? (isAdmin ? "/admin" : "/"));
+  }, [ready, user, refuse, suiteParam, isAdmin, router]);
 
   if (user && !refuse) return null;
 
@@ -147,7 +140,7 @@ export default function LoginPage() {
           </div>
           <SocialButtons onGoogle={handleGoogleLogin} onFacebook={handleFacebookLogin} disabled={loading} />
 
-          <Link href="/inscription" className="btn-outline w-full">
+          <Link href={suiteParam ? loginHref(suiteParam, "inscription") : "/inscription"} className="btn-outline w-full">
             Créer un compte
           </Link>
         </div>

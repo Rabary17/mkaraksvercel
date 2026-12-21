@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LoginLink } from "@/components/auth/LoginLink";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Blobs";
 import { MkaraksMark } from "@/components/brand/MkaraksMark";
@@ -137,9 +138,9 @@ export function AccountButton({ compact }: { compact?: boolean }) {
   if (user === undefined) return <span className="block size-11" />;
   if (!user)
     return (
-      <Link href="/connexion" className={compact ? "grid size-11 place-items-center rounded-full border-[1.6px] border-ink" : "btn-outline h-12 w-full text-base"} aria-label="Se connecter">
+      <LoginLink className={compact ? "grid size-11 place-items-center rounded-full border-[1.6px] border-ink" : "btn-outline h-12 w-full text-base"} aria-label="Se connecter">
         {compact ? <Icon name="login" size={22} /> : "Se connecter"}
-      </Link>
+      </LoginLink>
     );
   const initial = user.name.trim().charAt(0).toUpperCase() || "?";
   return (

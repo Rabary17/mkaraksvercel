@@ -7,6 +7,7 @@ import { usePlayer } from "@/components/player/PlayerProvider";
 import { useLibrary } from "@/components/providers/LibraryProvider";
 import { LoginRequiredError, WifiOnlyError } from "@/lib/client/offline";
 import { useRouter } from "next/navigation";
+import { loginHref } from "@/lib/client/login-url";
 
 /**
  * Ligne de titre (écrans 03, 06, 08) :
@@ -42,7 +43,7 @@ export function SongRow({
     try {
       await lib.download(song);
     } catch (e) {
-      if (e instanceof LoginRequiredError) router.push("/connexion");
+      if (e instanceof LoginRequiredError) router.push(loginHref());
       else if (e instanceof WifiOnlyError) alert("Téléchargement en Wi-Fi seulement : connecte-toi à un Wi-Fi ou change le réglage dans « Hors ligne ».");
       else alert("Le téléchargement a échoué. Réessaie.");
     }

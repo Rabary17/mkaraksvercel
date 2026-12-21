@@ -5,6 +5,7 @@ import { usePlayer } from "./PlayerProvider";
 import { formatTime } from "./chords";
 import { LyricsView } from "./LyricsView";
 import { PitchControl } from "./PitchControl";
+import { LoginLink } from "@/components/auth/LoginLink";
 import { Icon } from "@/components/ui/Icon";
 import { LetterTile } from "@/components/ui/LetterTile";
 import { Sheet } from "@/components/ui/Sheet";
@@ -220,9 +221,9 @@ function FullPlayer() {
             <div className="absolute inset-0 z-10 grid place-items-center px-6 text-center">
               <div className="space-y-4">
                 <p className="text-xl font-bold">Connecte-toi pour chanter ce titre.</p>
-                <Link href="/connexion" onClick={() => p.setExpanded(false)} className="btn-primary">
+                <LoginLink onClick={() => p.setExpanded(false)} className="btn-primary">
                   Se connecter
-                </Link>
+                </LoginLink>
               </div>
             </div>
           )}

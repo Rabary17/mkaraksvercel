@@ -2,6 +2,7 @@
 import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { loginHref } from "@/lib/client/login-url";
 import { useUser } from "@/components/providers/UserProvider";
 import { db, LIB_EVENT, LIBRARY_CACHE_KEY, type DownloadRec, type FavoriteRec, type PlaylistColor, type PlaylistRec, type SongLite } from "@/lib/client/db";
 import { downloadSong, removeDownload } from "@/lib/client/offline";
@@ -152,7 +153,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const requireLogin = useCallback(() => router.push("/connexion"), [router]);
+  const requireLogin = useCallback(() => router.push(loginHref()), [router]);
 
   const toggleFav = useCallback(
     async (rec: FavoriteRec) => {
