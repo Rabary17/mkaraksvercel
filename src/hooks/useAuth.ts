@@ -28,11 +28,19 @@ export function useAuth() {
       if (firebaseUser) {
         const idToken = await firebaseUser.getIdToken();
         try {
-          await fetch("/api/auth/login", {
+          const res = await fetch("/api/auth/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ idToken }),
           });
+          if (!res.ok) {
+            // Session refusée par le serveur : on ne se déclare pas connecté (sinon la page
+            // de connexion renvoie vers une page protégée qui renvoie à la connexion, sans fin).
+            setError("Connexion impossible : la session n'a pas pu être créée. Réessaie.");
+            setUser(null);
+            await signOut(clientAuth()).catch(() => {});
+            return;
+          }
           window.dispatchEvent(new Event(SESSION_EVENT));
           setUser(firebaseUser);
         } catch (err) {

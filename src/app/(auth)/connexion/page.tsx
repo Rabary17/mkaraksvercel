@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Blobs, Logo } from "@/components/ui/Blobs";
 import { useAuth } from "@/hooks/useAuth";
 import { SocialButtons } from "@/components/auth/SocialButtons";
@@ -10,16 +10,55 @@ const LOST_PASSWORD_URL = process.env.NEXT_PUBLIC_LOST_PASSWORD_URL || "/mot-de-
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, loginWithGoogle, loginWithFacebook, loading, error, user } = useAuth();
+  const { login, loginWithGoogle, loginWithFacebook, logout, loading, error, user } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [suite, setSuite] = useState("/");
+  const [refuse, setRefuse] = useState(false);
 
-  if (user) {
+  useEffect(() => {
     // ?suite=/admin : retour à la page demandée (chemins internes uniquement).
-    const suite = new URLSearchParams(window.location.search).get("suite");
-    router.push(suite && suite.startsWith("/") && !suite.startsWith("//") ? suite : "/");
-    return null;
+    const params = new URLSearchParams(window.location.search);
+    const s = params.get("suite");
+    setSuite(s && s.startsWith("/") && !s.startsWith("//") ? s : "/");
+    setRefuse(params.get("acces") === "refuse");
+    setReady(true);
+  }, []);
+
+  // Connecté : retour à la page demandée, sauf si le serveur vient de la refuser à ce compte.
+  useEffect(() => {
+    if (ready && user && !refuse) router.replace(suite);
+  }, [ready, user, refuse, suite, router]);
+
+  if (user && !refuse) return null;
+
+  if (user && refuse) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center px-4">
+        <div className="w-full max-w-sm space-y-6">
+          <Logo />
+          <h1 className="text-2xl font-black">Accès refusé</h1>
+          <p className="text-sm text-gray-600">
+            Tu es connecté avec <strong>{user.email || "ce compte"}</strong>, mais ce compte n&apos;a pas accès au back-office. Connecte-toi avec un compte
+            administrateur.
+          </p>
+          <button
+            className="btn-primary w-full"
+            onClick={async () => {
+              await logout();
+              window.location.assign(`/connexion?suite=${encodeURIComponent(suite)}`);
+            }}
+          >
+            Changer de compte
+          </button>
+          <Link href="/" className="btn-outline w-full">
+            Retour au site
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {

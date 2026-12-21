@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.5.2 — 21 décembre 2026
+
+- Correctif : la page de connexion se rafraîchissait en boucle (`/connexion?suite=/admin`) quand le compte connecté n'avait pas accès au back-office, ou quand le serveur refusait de créer la session. Un compte non administrateur voit maintenant « Accès refusé » avec un bouton « Changer de compte », et une session refusée affiche une erreur au lieu de boucler.
+
 ## 1.5.1 — 21 décembre 2026
 
 - Correctif : le formulaire de contact affichait « Message envoyé » mais jetait le message quand l'horloge du visiteur avançait de quelques dizaines de secondes sur celle du serveur (le contrôle anti-robot comparait les deux horloges).

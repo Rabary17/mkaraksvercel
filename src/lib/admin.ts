@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase-admin";
+import { getUid } from "@/lib/firebase-session";
 
 /**
  * Accès au backoffice : e-mails listés dans ADMIN_EMAILS (séparés par des virgules).
@@ -38,11 +39,17 @@ export async function getAdmin(): Promise<AdminUser | null> {
   }
 }
 
-/** Pour les pages /admin : renvoie vers la connexion si besoin. */
+/**
+ * Pour les pages /admin : renvoie vers la connexion si besoin.
+ * Si une session valide existe mais que le compte n'est pas administrateur, on le dit
+ * (acces=refuse) : sans ça, la page de connexion renvoyait aussitôt vers /admin, qui
+ * renvoyait vers la connexion, et la page se rafraîchissait sans fin.
+ */
 export async function requireAdminPage(): Promise<AdminUser> {
   const admin = await getAdmin();
-  if (!admin) redirect("/connexion?suite=/admin");
-  return admin;
+  if (admin) return admin;
+  const refuse = (await getUid()) !== null;
+  redirect(refuse ? "/connexion?suite=/admin&acces=refuse" : "/connexion?suite=/admin");
 }
 
 /** Pour les routes /api/admin : null si autorisé, sinon la réponse 403 à renvoyer. */
