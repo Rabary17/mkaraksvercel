@@ -21,7 +21,8 @@ export function ContactForm() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...Object.fromEntries(f), startedAt: startedAt.current }),
+        // Durée mesurée ici : l'horloge du visiteur n'est pas celle du serveur.
+        body: JSON.stringify({ ...Object.fromEntries(f), elapsedMs: Date.now() - startedAt.current }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error ?? "Envoi impossible.");

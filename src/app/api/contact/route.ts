@@ -23,8 +23,9 @@ export async function POST(req: Request) {
 
   // Champ piège invisible : rempli = robot. On répond « ok » sans rien faire.
   if (typeof body.website === "string" && body.website.trim()) return NextResponse.json({ ok: true });
-  // Formulaire envoyé en moins de 3 s après l'affichage : robot.
-  if (typeof body.startedAt === "number" && Date.now() - body.startedAt < 3000) return NextResponse.json({ ok: true });
+  // Formulaire envoyé en moins de 3 s après l'affichage : robot. La durée est mesurée par le navigateur :
+  // comparer son horloge à celle du serveur écartait à tort les visiteurs dont le PC avance.
+  if (typeof body.elapsedMs === "number" && body.elapsedMs >= 0 && body.elapsedMs < 3000) return NextResponse.json({ ok: true });
 
   const name = String(body.name ?? "").trim().slice(0, 100);
   const email = String(body.email ?? "").trim().slice(0, 200);
