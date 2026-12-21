@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/confidentialite" },
 };
 
-const MAJ = "18 décembre 2026";
+const MAJ = "21 décembre 2026";
 
 function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
@@ -34,6 +34,7 @@ export default function ConfidentialitePage() {
           <li>ton nom, ton adresse e-mail et ta photo de profil, transmis par Google ou Facebook quand tu te connectes (ou saisis à l’inscription par e-mail) ;</li>
           <li>tes favoris, tes playlists et tes réglages du lecteur ;</li>
           <li>la date de création du compte et de ta dernière connexion ;</li>
+          <li>l’historique des chansons que tu chantes (titre, date et heure, type d’appareil, pays) ;</li>
           <li>les messages que tu nous envoies par le formulaire de contact.</li>
         </ul>
         <p>Nous ne lisons pas ta liste d’amis, tes publications ni aucune autre donnée de ton compte Google ou Facebook, et nous ne publions jamais rien en ton nom.</p>
@@ -68,6 +69,15 @@ export default function ConfidentialitePage() {
         </p>
       </Section>
 
+      <Section title="Statistiques d’usage" id="statistiques">
+        <p>
+          Quand tu chantes un titre pendant plus de 30 secondes, Mkaraks l’enregistre : quelle chanson, à quel moment, depuis quel type d’appareil
+          (mobile, tablette ou ordinateur) et depuis quel pays (indiqué par notre hébergeur). Ton adresse IP n’est pas conservée. Ces données servent à
+          compter les écoutes de chaque chanson et à comprendre comment le site est utilisé pour l’améliorer ; elles ne sont consultables que par
+          l’équipe de Mkaraks et ne sont ni vendues ni cédées. Elles sont supprimées avec ton compte.
+        </p>
+      </Section>
+
       <Section title="Mesure d’audience" id="audience">
         <p>
           Si tu l’acceptes, nous utilisons Google Analytics pour compter les visites et savoir quelles chansons sont les plus
@@ -83,7 +93,7 @@ export default function ConfidentialitePage() {
             Ouvre la page <Link href="/contact" className="font-bold text-pink underline">Contact</Link>.
           </li>
           <li>Choisis le sujet « Mon compte » et écris « Supprimer mon compte », avec l’adresse e-mail de ton compte.</li>
-          <li>Nous supprimons ton compte, tes favoris, tes playlists et tes messages sous 30 jours, et te le confirmons par e-mail.</li>
+          <li>Nous supprimons ton compte, tes favoris, tes playlists, ton historique d’écoutes et tes messages sous 30 jours, et te le confirmons par e-mail.</li>
         </ol>
         <p>
           Si tu t’es connecté avec Facebook, tu peux aussi retirer l’accès de Mkaraks dans Facebook : Paramètres → Applications et sites web. Pour Google :

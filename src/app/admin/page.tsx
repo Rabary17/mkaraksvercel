@@ -1,7 +1,9 @@
+import { unstable_cache } from "next/cache";
 import Link from "next/link";
 import { adminDb } from "@/lib/firebase-admin";
 import { getCatalogueCounts } from "@/lib/catalogue";
 import { getWeekly } from "@/lib/weekly";
+import { getStatsOverview } from "@/lib/stats";
 import { Icon } from "@/components/ui/Icon";
 import { ClearCacheButton } from "@/components/admin/ClearCacheButton";
 
@@ -14,12 +16,16 @@ async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
   }
 }
 
+// Même cache de 5 minutes que la page Statistiques : le tableau de bord ne coûte presque rien en lectures.
+const cachedStats = unstable_cache(() => getStatsOverview(30), ["admin-stats", "home"], { revalidate: 300, tags: ["admin-stats"] });
+
 export default async function AdminHome() {
-  const [counts, users, unread, weekly] = await Promise.all([
+  const [counts, users, unread, weekly, stats] = await Promise.all([
     safe(getCatalogueCounts(), { jouables: 0, total: 0 }),
     safe(adminDb.collection("users").count().get().then((s) => s.data().count), 0),
     safe(adminDb.collection("contactMessages").where("read", "==", false).count().get().then((s) => s.data().count), 0),
     safe(getWeekly(), null),
+    safe(cachedStats(), null),
   ]);
 
   const cards = [
@@ -53,6 +59,35 @@ export default async function AdminHome() {
           </Link>
         ))}
       </div>
+
+      {stats && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="h-section">Usage</h2>
+            <Link href="/admin/statistiques" className="font-bold text-pink">Toutes les statistiques</Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+            {[
+              { label: "Écoutes aujourd’hui", value: stats.plays.today, sub: `${stats.singers.today} chanteur(s)` },
+              { label: "Écoutes sur 7 jours", value: stats.plays.last7d, sub: `${stats.singers.last7d} chanteurs différents` },
+              { label: "Chanteurs actifs (30 j)", value: stats.singers.last30d, sub: `${stats.accounts.withPlays} ont déjà chanté` },
+              { label: "Nouveaux comptes (7 j)", value: stats.accounts.new7d, sub: `${stats.accounts.total} au total` },
+            ].map((c) => (
+              <Link key={c.label} href="/admin/statistiques" className="card p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
+                <p className="font-display text-3xl font-extrabold tabular-nums">{c.value.toLocaleString("fr-FR")}</p>
+                <p className="text-sm font-bold">{c.label}</p>
+                <p className="text-xs font-semibold text-muted">{c.sub}</p>
+              </Link>
+            ))}
+          </div>
+          {stats.topSongs[0] && (
+            <p className="text-sm text-muted">
+              Titre le plus chanté ({stats.days} jours) : <strong className="text-ink">{stats.topSongs[0].label}</strong>
+              {stats.topSongs[0].sub ? ` — ${stats.topSongs[0].sub}` : ""} · {stats.topSongs[0].value.toLocaleString("fr-FR")} écoute(s)
+            </p>
+          )}
+        </section>
+      )}
 
       {weekly && (
         <section className="card p-6">

@@ -6,6 +6,7 @@ import type { ChordSegment, LyricLine } from "@/lib/types";
 import { decodeAudio, decryptJson, decryptMedia } from "@/lib/client/decrypt";
 import { getEncryptedFile, LoginRequiredError, resolveManifest } from "@/lib/client/offline";
 import { setResume } from "@/lib/client/prefs";
+import { LISTEN_SECONDS, flushPending, reportPlay } from "@/lib/client/plays";
 
 export interface QueueItem {
   songId: number;
@@ -173,9 +174,33 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setResume({ item: current, time, duration });
   }, [current, time, duration]);
 
+  // Compteur d'écoutes : le titre est compté une fois après LISTEN_SECONDS secondes de lecture réelle
+  // (la pause ne compte pas) ; relancer le titre ensuite ouvre une nouvelle écoute.
+  const heard = useRef({ token: 0, sec: 0, sent: false });
+  useEffect(() => {
+    if (status !== "playing" || !current) return;
+    const songId = current.songId;
+    const id = window.setInterval(() => {
+      const h = heard.current;
+      if (h.sent || h.token !== loadToken.current) return;
+      h.sec += 1;
+      if (h.sec >= LISTEN_SECONDS) {
+        h.sent = true;
+        void reportPlay(songId);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [status, current]);
+  useEffect(() => {
+    void flushPending();
+    window.addEventListener("online", flushPending);
+    return () => window.removeEventListener("online", flushPending);
+  }, []);
+
   const load = useCallback(
     async (item: QueueItem, startAt = 0) => {
       const token = ++loadToken.current;
+      heard.current = { token, sec: 0, sent: false };
       stopCurrent();
       setStatus("loading");
       setError(null);

@@ -6,6 +6,11 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.8.0 — 21 décembre 2026
+
+- Nouveau : **statistiques d'usage**, réservées aux administrateurs. Chaque chanson a un compteur d'écoutes : un titre compte comme « chanté » après 30 secondes de lecture, une fois par personne et par demi-heure. Le back-office a un onglet *Statistiques* (écoutes par jour, chansons et artistes les plus chantés, utilisateurs qui chantent le plus, inscriptions, chanteurs actifs, méthode d'inscription, favoris et playlists, heures, appareils, pays, export CSV) et un résumé « Usage » sur le tableau de bord. La fiche d'un karaoké affiche son nombre d'écoutes.
+- Amélioré : la page Confidentialité décrit ces statistiques (aucune adresse IP conservée). Voir MISE-EN-PROD.md pour le quota Firestore.
+
 ## 1.7.4 — 21 décembre 2026
 
 - Amélioré : quand YouTube refuse le téléchargement (« confirmez que vous n'êtes pas un robot »), le message affiché sur la fiche explique que le programme ne contourne pas cette protection et renvoie vers l'onglet « Fichier audio ».

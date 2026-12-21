@@ -94,6 +94,15 @@ Firebase → Authentication → Modèles :
 - Côté utilisateur : à chaque déploiement, l'application (installée ou dans le navigateur) détecte la nouvelle version à l'ouverture, au retour au premier plan, au retour du réseau et toutes les 30 minutes. Elle affiche « Nouvelle version disponible » ; rien ne change avant « Mettre à jour » (ou la fermeture complète de l'app). Les titres téléchargés sont conservés.
 - `GET /api/version` renvoie la version en ligne (`version`, `build`, `builtAt`).
 
+## Statistiques (onglet admin)
+
+- **Où** : back-office → *Statistiques* (résumé « Usage » sur le tableau de bord). Réservé aux administrateurs ; résultats mis en cache 5 minutes.
+- **Ce qui est compté** : un titre est « chanté » après **30 secondes de lecture réelle** (la pause ne compte pas), une fois par personne, par chanson et par demi-heure. Seuls les comptes connectés comptent (il faut être connecté pour chanter).
+- **Ce qui est stocké** (Firestore) : `plays/` (une écoute : utilisateur, chanson, artiste, heure, appareil, pays), `songStats/<id>` (compteur de la chanson), `statsDaily/<jour>` (agrégats du jour), `users/<uid>.stats` (écoutes de l'utilisateur). Pas d'adresse IP. Mentionné dans la page Confidentialité.
+- **Quota Firestore (plan Spark)** : chaque écoute coûte 4 écritures + 1 lecture ; l'affichage de la page Statistiques coûte environ 150 lectures (une fois par tranche de 5 minutes). Le plan gratuit permet 20 000 écritures par jour, soit environ **5 000 écoutes par jour** : passer en Blaze avant d'en approcher.
+- **Suppression d'un compte** : supprimer aussi ses écoutes (`plays` où `uid` = le compte). Les compteurs agrégés restent (ils ne sont pas nominatifs).
+- Les jours sont comptés en **UTC** ; les heures sont converties à l'heure de l'appareil de l'administrateur.
+
 ## Le vote de la semaine
 
 Heures de Madagascar ; réglables dans `src/lib/contest-rules.ts` (`CONTEST`).

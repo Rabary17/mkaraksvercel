@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import type { UserRecord } from "firebase-admin/auth";
 import { adminGuard } from "@/lib/admin";
+import { allAuthUsers } from "@/lib/auth-users";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 
 export const runtime = "nodejs";
@@ -16,18 +16,6 @@ export interface AdminUserRow {
   createdAt: number;
   lastSignInAt: number | null;
   lastActiveAt: number | null;
-}
-
-/** Tous les comptes Firebase Auth (par lots de 1000), plafonnés à 20 000. */
-async function allAuthUsers(): Promise<UserRecord[]> {
-  const out: UserRecord[] = [];
-  let token: string | undefined;
-  do {
-    const page = await adminAuth.listUsers(1000, token);
-    out.push(...page.users);
-    token = page.pageToken;
-  } while (token && out.length < 20_000);
-  return out;
 }
 
 const PROVIDER_LABEL: Record<string, string> = { "google.com": "Google", "facebook.com": "Facebook", password: "E-mail" };

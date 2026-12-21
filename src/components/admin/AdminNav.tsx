@@ -10,11 +10,14 @@ const LINKS = [
   { href: "/admin/karaokes", label: "Karaokés", icon: "mic" },
   { href: "/admin/semaine", label: "Les 5 de la semaine", icon: "star" },
   { href: "/admin/propositions", label: "Vote de la semaine", icon: "how_to_vote" },
+  { href: "/admin/statistiques", label: "Statistiques", icon: "insights" },
   { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "group" },
   { href: "/admin/messages", label: "Messages", icon: "mail" },
   { href: "/admin/paroles", label: "Nettoyage paroles", icon: "cleaning_services" },
   { href: "/admin/import", label: "Import WordPress", icon: "cloud_download" },
 ];
+
+const MOBILE = ["/admin", "/admin/karaokes", "/admin/statistiques", "/admin/utilisateurs", "/admin/messages"];
 
 export function AdminNav({ email }: { email: string }) {
   const path = usePathname() ?? "";
@@ -46,7 +49,7 @@ export function AdminNav({ email }: { email: string }) {
       </aside>
       {/* Mobile : barre d'onglets en bas */}
       <nav className="fixed inset-x-0 bottom-0 z-50 flex justify-around border-t border-sand bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-        {LINKS.slice(0, 5).map((l) => (
+        {LINKS.filter((l) => MOBILE.includes(l.href)).map((l) => (
           <Link key={l.href} href={l.href} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-bold ${active(l.href) ? "text-pink" : ""}`}>
             <Icon name={l.icon} size={24} filled={active(l.href)} />
             {l.label.split(" ")[0]}

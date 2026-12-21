@@ -26,6 +26,7 @@ export interface AdminSong {
   jouable: boolean;
   createdAt: number;
   modifiedAt: number;
+  plays?: number;
   social?: { facebook?: { postId?: string; url?: string; at: number; error?: string } };
 }
 
@@ -71,7 +72,7 @@ export default function EditSong() {
 
   return (
     <div className="space-y-8">
-      <PageTitle title={song.title} sub={`${song.artist?.name ?? "Sans artiste"} · #${song.id} · modifié le ${fmtDate(song.modifiedAt)}`}>
+      <PageTitle title={song.title} sub={`${song.artist?.name ?? "Sans artiste"} · #${song.id} · chantée ${(song.plays ?? 0).toLocaleString("fr-FR")} fois · modifié le ${fmtDate(song.modifiedAt)}`}>
         <div className="flex gap-2">
           <Link href={publicUrl} target="_blank" className="btn-outline h-12 px-5 text-base">
             <Icon name="open_in_new" size={20} /> Voir
