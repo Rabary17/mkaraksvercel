@@ -1,0 +1,39 @@
+# Chantiers Mkaraks
+
+Registre des grands chantiers. À mettre à jour à la fin de chaque travail.
+**Règle : à chaque fin de travaux, rappeler l'état du chantier TV (chantier C).**
+
+Dernière mise à jour : 21 décembre 2026 (version 1.10.0).
+
+## Déjà livré (voir CHANGELOG.md pour le détail)
+
+Catalogue Firestore, back-office, connexion Facebook et Google, lecteur et PWA, formulaire de contact, jeu de vote, playlist hebdomadaire, création automatique de karaokés (GitHub Actions + programme YouTube sur PC), pagination, statistiques d'usage (1.8.0), demandes d'autorisation aux artistes (1.9.0), interrupteur Facebook, fondus du son et bouton rejouer (1.10.0).
+
+## A. Qualité du ton et pistes séparées (EN PRÉPARATION)
+
+Problème : au-delà de ±3 demi-tons, le moteur actuel (SoundTouch) dégrade le son, surtout batterie et attaques.
+Principe : garder les pistes séparées au lieu de les additionner, transposer chaque piste avec la bonne méthode, et rendre le résultat côté serveur.
+
+- Phase 0 — Banc d'essai (3 à 5 morceaux de styles différents) : comparer le moteur actuel, un meilleur moteur, et batterie fixe ; choisir les modèles de séparation ; mesurer temps de calcul et coût ; vérifier les droits. Critère de passage : écoute à l'aveugle nettement meilleure à +4 et +6.
+- Phase 1 — Pipeline v2 : pistes batterie, basse, guitare, claviers, autres, voix lead, voix chœurs ; contrôle « tout allumé = instrumental actuel » ; détection des pistes présentes ; archivage des pistes d'origine (privé) ; manifeste enrichi. L'ancien fichier `audio` reste la lecture par défaut.
+- Phase 2 — Rendu du ton côté serveur : batterie jamais transposée, basse replacée à la bonne octave, reste transposé avec un moteur de qualité ; calcul à la demande puis mis en cache ; le lecteur reçoit un seul fichier (compatible TV).
+- Phase 3 — Notes : extraction par instrument (mélodie chantée, basse, claviers, guitare, rythme), calage sur la grille des temps, correction possible au back-office.
+- Phase 4 — Mode musicien : lecteur multipistes (couper ou régler le volume de chaque instrument, voix lead seule, chœurs), clavier virtuel avec les notes, entraînement.
+- Phase 5 — Reprise du catalogue existant (les karaokés importés de WordPress n'ont que l'instrumental : pas de voix lead/chœurs pour eux) et extension du texte de la demande d'autorisation aux artistes (pistes séparées et notes).
+
+## B. Mode musicien (dépend de A)
+
+Couper un instrument pour le jouer soi-même, clavier virtuel, voix activables avec volume, voix lead seule pour s'entraîner. Première version du clavier virtuel : à partir des accords et de la mélodie (fiables), puis des notes transcrites.
+
+## C. Application TV (À FAIRE)
+
+La TV affiche, le téléphone commande (QR code ou code à 4 chiffres : recherche, file d'attente, réglage du ton sur sa voix, micro).
+- Étape 1 : repérer les TV dans les statistiques (agent utilisateur).
+- Étape 2 : page `/tv` (grands textes, navigation à la télécommande) + appairage avec le téléphone.
+- Étape 3 : applis empaquetées Samsung et LG, coque Android TV / Google TV / Fire TV.
+- Plus tard : recherche vocale (le malagasy est mal reconnu : tester sur de vraies demandes), note guide et score depuis le micro du téléphone, Apple TV.
+Contraintes venant du chantier A : la TV ne décode pas plusieurs pistes (mémoire) ; elle reçoit un fichier unique rendu par le serveur.
+
+## D. Points ouverts de mise en production
+
+Forfait Firebase Blaze (quota d'écritures des statistiques), connexion Gmail dans Messages, application Meta en mode Live, règles Firestore publiées (collections `plays`, `songStats`, `statsDaily`, `artistAuth`, `meta` en accès serveur seul), suppression des écoutes d'un compte supprimé, accès public du bucket à retirer, dimensions personnalisées GA4.
