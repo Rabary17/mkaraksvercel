@@ -39,7 +39,7 @@ function MiniPlayer() {
   const busy = p.status === "loading";
 
   return (
-    <div data-song-id={c.songId} data-song-title={c.title} className="fixed inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 md:inset-x-0 md:bottom-0 md:left-[96px] lg:left-[272px]">
+    <div data-song-id={c.songId} data-song-title={c.title} className="mini-player">
       <div className="relative overflow-hidden rounded-[22px] bg-ink text-white shadow-xl md:rounded-none md:shadow-none">
         <div className="absolute inset-x-0 top-0 h-[3px] bg-white/10">
           <div className="h-full bg-pink transition-[width] duration-200 ease-linear" style={{ width: `${pct}%` }} />

@@ -14,7 +14,7 @@ export default async function AuthorizationPage({ params }: { params: Promise<{ 
   if (!doc) notFound();
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 px-5 py-10">
+    <main className="player-pad mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 px-5 py-10">
       <header className="flex items-center gap-3">
         <MkaraksMark size={44} />
         <span className="font-wordmark text-2xl font-bold">mkaraks<span className="text-pink">.</span></span>

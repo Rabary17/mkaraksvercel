@@ -449,3 +449,47 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .mk-ring, .mk-sing, .mk-wave, .mk-bar, .mk-bob { animation: none; }
 }
+
+/*
+ * Mini-lecteur. Il est rendu à la racine du site : sa place dépend donc de la page.
+ *  - page avec barre d'onglets (mobile) : posé juste au-dessus de la barre ;
+ *  - page sans barre (connexion, admin, autorisation) : contre le bas de l'écran ;
+ *  - tablette/desktop : pleine largeur en bas, décalée des barres latérales quand elles existent.
+ * .player-pad réserve la place du mini-lecteur en bas des pages sans barre d'onglets.
+ */
+.mini-player {
+  position: fixed;
+  z-index: 40;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+body:has([data-bottom-nav]) .mini-player {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+}
+body:has(.mini-player) .player-pad {
+  padding-bottom: calc(68px + 1.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 48rem) {
+  /* carte du panneau gauche de la connexion : remontée au-dessus du mini-lecteur */
+  body:has(.mini-player) .player-lift {
+    bottom: calc(80px + 1.5rem);
+  }
+  .mini-player {
+    left: 0;
+    right: 0;
+    bottom: 0;
+  }
+  body:has([data-bottom-nav]) .mini-player {
+    bottom: 0;
+    left: 96px;
+  }
+  body:has(.mini-player) .player-pad {
+    padding-bottom: calc(80px + 1.5rem);
+  }
+}
+@media (min-width: 64rem) {
+  body:has([data-bottom-nav]) .mini-player {
+    left: 272px;
+  }
+}

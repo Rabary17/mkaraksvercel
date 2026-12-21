@@ -28,7 +28,7 @@ function useActive() {
 export function BottomNav() {
   const isActive = useActive();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-sand bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
+    <nav data-bottom-nav className="fixed inset-x-0 bottom-0 z-50 border-t border-sand bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
       <ul className="flex h-[72px] items-stretch justify-around">
         {NAV.filter((n) => !("desktopOnly" in n)).map((n) => {
           const active = isActive(n.href);

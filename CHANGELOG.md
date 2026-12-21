@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.10.1 — 21 décembre 2026
+
+- Correctif : **sur mobile, le mini-lecteur chevauchait la page de connexion** (et d'inscription, de mot de passe oublié, la page d'autorisation des artistes et le back-office). Il était toujours posé au-dessus de la barre d'onglets, même sur les pages qui n'en ont pas. Il se place désormais contre le bas de l'écran quand il n'y a pas de barre d'onglets, et ces pages gardent une marge en bas pour que le dernier bouton reste accessible. Sur tablette et ordinateur, le mini-lecteur n'est plus décalé de barres latérales absentes, et la carte du panneau de gauche de la connexion remonte au-dessus de lui.
+
 ## 1.10.0 — 21 décembre 2026
 
 - Nouveau : **interrupteur de la publication automatique sur Facebook**. Sur le tableau de bord du back-office (et en haut de la section « Annonce Facebook » d'une fiche), un interrupteur active ou coupe l'annonce automatique des nouveaux karaokés, sans redéployer. Coupé, rien ne part tout seul (la publication à la main depuis la fiche reste possible) et les titres terminés pendant la pause ne sont pas annoncés après coup. Le réglage est enregistré dans Firestore (`meta/facebook`) avec la date et l'administrateur ; s'il est illisible, le site ne publie pas.
