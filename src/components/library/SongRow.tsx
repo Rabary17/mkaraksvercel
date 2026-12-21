@@ -2,6 +2,7 @@
 import Link from "next/link";
 import type { SongLite } from "@/lib/client/db";
 import { Icon } from "@/components/ui/Icon";
+import { Paged } from "@/components/ui/Paged";
 import { LetterTile } from "@/components/ui/LetterTile";
 import { usePlayer } from "@/components/player/PlayerProvider";
 import { useLibrary } from "@/components/providers/LibraryProvider";
@@ -80,16 +81,20 @@ export function SongRow({
   );
 }
 
-/** Grille de lignes : 1 colonne mobile, 2 tablette, 3 grand écran. */
-export function SongGrid({ songs, empty = "Aucun titre." }: { songs: SongLite[]; empty?: string }) {
+/** Grille de lignes : 1 colonne mobile, 2 tablette, 3 grand écran. Paginée au-delà de `pageSize` titres. */
+export function SongGrid({ songs, empty = "Aucun titre.", pageSize = 24, resetKey }: { songs: SongLite[]; empty?: string; pageSize?: number; resetKey?: unknown }) {
   if (!songs.length) return <p className="text-muted">{empty}</p>;
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-2.5 md:gap-3">
-      {songs.map((s) => (
-        <li key={s.songId}>
-          <SongRow song={s} queue={songs} />
-        </li>
-      ))}
-    </ul>
+    <Paged items={songs} size={pageSize} resetKey={resetKey} showTotal={songs.length > pageSize}>
+      {(page) => (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-2.5 md:gap-3">
+          {page.map((s) => (
+            <li key={s.songId}>
+              <SongRow song={s} queue={songs} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Paged>
   );
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { updateSong } from "@/lib/admin-songs";
 import { gcsResumableSession, signGcsUrl, writerCreds } from "@/lib/gcs";
-import { getJob, jobFolder, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
+import { dispatchJob, getJob, jobFolder, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX, processMedia } from "@/lib/media-pipeline";
 import { MEDIA_KINDS, type MediaKind } from "@/lib/types";
@@ -15,6 +15,8 @@ export const maxDuration = 60;
 type Ctx = { params: Promise<{ jobId: string }> };
 const NAMES: Record<MediaKind, string> = { audio: "instrumental", lyrics: "lyrics", chord: "chord" };
 const EXT: Record<MediaKind, string> = { audio: ".mp3", lyrics: ".json", chord: ".json" };
+const SOURCE_EXT = /^\.(mp3|m4a|aac|wav|ogg|flac|opus|webm)$/i;
+const SOURCE_MIME: Record<string, string> = { ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac", ".opus": "audio/ogg", ".webm": "audio/webm" };
 
 async function load(req: Request, ctx: Ctx): Promise<KaraokeJob | NextResponse> {
   if (!workerAllowed(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
@@ -27,6 +29,7 @@ export async function GET(req: Request, ctx: Ctx) {
   const job = await load(req, ctx);
   if (job instanceof NextResponse) return job;
   if (job.status === "done") return NextResponse.json({ error: "Demande déjà terminée." }, { status: 409 });
+  if (!job.sourcePath) return NextResponse.json({ error: "La chanson n'est pas encore téléchargée." }, { status: 409 });
   await patchJob(job.id, { status: "processing", step: "Téléchargement de la chanson", error: "" });
   return NextResponse.json({
     id: job.id,
@@ -42,7 +45,8 @@ export async function POST(req: Request, ctx: Ctx) {
   const job = await load(req, ctx);
   if (job instanceof NextResponse) return job;
   const body = (await req.json().catch(() => ({}))) as {
-    action?: "step" | "upload" | "attach" | "done" | "fail";
+    action?: "step" | "upload" | "attach" | "done" | "fail" | "claim" | "source-upload" | "source-ready";
+    ext?: string;
     kind?: MediaKind;
     path?: string;
     step?: string;
@@ -58,6 +62,37 @@ export async function POST(req: Request, ctx: Ctx) {
       case "step":
         await patchJob(job.id, { step: String(body.step ?? "").slice(0, 120) });
         return NextResponse.json({ ok: true });
+
+      // Lien YouTube : le programme du PC prend la demande, télécharge l'audio, le dépose, puis le traitement part.
+      case "claim": {
+        if (job.status !== "to_download" || !job.youtubeUrl) return NextResponse.json({ error: "Demande déjà prise ou annulée." }, { status: 409 });
+        await patchJob(job.id, { status: "downloading", step: "Téléchargement de la vidéo (programme du PC)", error: "" });
+        return NextResponse.json({ ok: true, youtubeUrl: job.youtubeUrl });
+      }
+
+      case "source-upload": {
+        if (job.status !== "downloading") return NextResponse.json({ error: "Demande non prise en charge." }, { status: 409 });
+        const ext = String(body.ext ?? "").toLowerCase();
+        if (!SOURCE_EXT.test(ext)) return NextResponse.json({ error: "Format audio refusé." }, { status: 400 });
+        const path = `${jobFolder(job)}source-${job.id.slice(job.id.indexOf("-") + 1)}${ext}`;
+        const uploadUrl = await gcsResumableSession(`${SOURCE_PREFIX}${path}`, SOURCE_MIME[ext] ?? "application/octet-stream", new URL(req.url).origin);
+        return NextResponse.json({ uploadUrl, path });
+      }
+
+      case "source-ready": {
+        const path = safeObjectPath(body.path);
+        if (job.status !== "downloading" || !path || !path.startsWith(`${jobFolder(job)}source-`)) break;
+        await patchJob(job.id, { sourcePath: path, status: "queued", step: "En attente du traitement sur GitHub" });
+        try {
+          await dispatchJob(job.id);
+          await patchJob(job.id, { dispatched: true });
+        } catch (e) {
+          const error = e instanceof Error ? e.message : "Lancement impossible.";
+          await patchJob(job.id, { status: "failed", error });
+          return NextResponse.json({ error }, { status: 502 });
+        }
+        return NextResponse.json({ ok: true });
+      }
 
       case "upload": {
         if (!kindOk) break;

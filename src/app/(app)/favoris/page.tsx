@@ -6,6 +6,7 @@ import { SongRow } from "@/components/library/SongRow";
 import { ArtistCard } from "@/components/library/ArtistCard";
 import { LoginNeeded } from "@/components/library/LoginNeeded";
 import { Icon } from "@/components/ui/Icon";
+import { Paged } from "@/components/ui/Paged";
 
 /** Écran 06 « Mes favoris ». Sur desktop : titres et artistes côte à côte. */
 export default function FavoritesPage() {
@@ -53,13 +54,17 @@ export default function FavoritesPage() {
           {songs.length === 0 ? (
             <Empty icon="favorite" text="Touche le cœur d’un titre pour le retrouver ici." />
           ) : (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-2.5 md:gap-3">
-              {songs.map((s) => (
-                <li key={s.songId}>
-                  <SongRow song={s} queue={songs} showDownload={false} />
-                </li>
-              ))}
-            </ul>
+            <Paged items={songs} size={24} pageKey="titres" showTotal={songs.length > 24}>
+              {(page) => (
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-2.5 md:gap-3">
+                  {page.map((s) => (
+                    <li key={s.songId}>
+                      <SongRow song={s} queue={songs} showDownload={false} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Paged>
           )}
         </section>
 
@@ -68,13 +73,17 @@ export default function FavoritesPage() {
           {artists.length === 0 ? (
             <Empty icon="mic_external_on" text="Ajoute un artiste depuis sa page." link={{ href: "/artistes", label: "Voir les artistes" }} />
           ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
-              {artists.map((a) => (
-                <li key={a.slug}>
-                  <ArtistCard {...a} />
-                </li>
-              ))}
-            </ul>
+            <Paged items={artists} size={12} pageKey="artistes" showTotal={artists.length > 12}>
+              {(page) => (
+                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
+                  {page.map((a) => (
+                    <li key={a.slug}>
+                      <ArtistCard {...a} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Paged>
           )}
         </section>
       </div>

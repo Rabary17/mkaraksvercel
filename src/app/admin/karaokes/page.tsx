@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { LetterTile } from "@/components/ui/LetterTile";
+import { Paged } from "@/components/ui/Paged";
 import { Notice, PageTitle, Spinner, useApi } from "@/components/admin/ui";
 
 interface Row {
@@ -48,28 +49,34 @@ export default function AdminSongs() {
       {error && <Notice kind="error">{error}</Notice>}
       {loading && !data && <Spinner />}
 
-      <ul className="divide-y divide-sand overflow-hidden rounded-[20px] bg-white">
-        {data?.songs.map((s) => (
-          <li key={s.songId}>
-            <Link href={`/admin/karaokes/${s.songId}`} className="flex items-center gap-4 px-4 py-3 transition hover:bg-cream">
-              <LetterTile text={s.title} size={44} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">{s.title}</span>
-                <span className="block truncate text-sm text-muted">{s.artist} · #{s.songId}</span>
-              </span>
-              {!searching && (
-                <span className="hidden gap-1 sm:flex">
-                  <Badge ok>Audio</Badge>
-                  <Badge ok={s.hasLyrics}>Paroles</Badge>
-                  <Badge ok={s.hasChords}>Accords</Badge>
-                </span>
-              )}
-              <Icon name="chevron_right" className="text-muted" />
-            </Link>
-          </li>
-        ))}
-        {data && data.songs.length === 0 && <li className="p-6 text-center text-muted">Aucun titre.</li>}
-      </ul>
+      {data && data.songs.length === 0 && <p className="rounded-[20px] bg-white p-6 text-center text-muted">Aucun titre.</p>}
+      {data && data.songs.length > 0 && (
+        <Paged items={data.songs} size={30} resetKey={debounced} showTotal>
+          {(page) => (
+          <ul className="divide-y divide-sand overflow-hidden rounded-[20px] bg-white">
+            {page.map((s) => (
+              <li key={s.songId}>
+                <Link href={`/admin/karaokes/${s.songId}`} className="flex items-center gap-4 px-4 py-3 transition hover:bg-cream">
+                  <LetterTile text={s.title} size={44} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{s.title}</span>
+                    <span className="block truncate text-sm text-muted">{s.artist} · #{s.songId}</span>
+                  </span>
+                  {!searching && (
+                    <span className="hidden gap-1 sm:flex">
+                      <Badge ok>Audio</Badge>
+                      <Badge ok={s.hasLyrics}>Paroles</Badge>
+                      <Badge ok={s.hasChords}>Accords</Badge>
+                    </span>
+                  )}
+                  <Icon name="chevron_right" className="text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          )}
+        </Paged>
+      )}
     </div>
   );
 }

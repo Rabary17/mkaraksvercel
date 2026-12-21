@@ -176,3 +176,16 @@ Réglages, une seule fois :
 Durée : 8 à 12 minutes par chanson, dont environ 5 de calcul (le premier lancement télécharge 1,3 Go de modèles, gardés en cache ensuite). Dépôt privé : GitHub offre 2 000 minutes par mois, soit environ 200 chansons.
 
 En cas d'échec, le message s'affiche sur la fiche ; le détail est dans l'onglet Actions du dépôt. Une demande peut être relancée depuis cet onglet (« Run workflow ») avec son identifiant.
+
+### Depuis un lien YouTube
+
+Dans « Créer le karaoké automatiquement », l'onglet **Lien YouTube** enregistre une demande (lien + paroles). YouTube refuse les téléchargements faits depuis un serveur : l'audio est donc récupéré par un petit programme lancé **sur ton PC**, qui le dépose sur le site ; le traitement part ensuite tout seul sur GitHub, comme pour un fichier.
+
+Une seule fois, sur ton PC (Python 3 installé) :
+
+1. Dans le dossier du projet, créer le fichier `scripts/karaoke/.agent.env` (ignoré par Git) contenant une ligne : `KARAOKE_WORKER_TOKEN=` suivie du même secret que sur Vercel et GitHub. `SITE_URL=https://mkaraks.com` est la valeur par défaut.
+2. Installer yt-dlp : `pip install -U yt-dlp` (ou double-cliquer `scripts/karaoke/youtube_agent.bat`, qui le met à jour à chaque lancement).
+
+À chaque chanson : après avoir envoyé la demande depuis la fiche, lancer `python scripts/karaoke/youtube_agent.py --once` (ou le `.bat`, qui reste ouvert et vérifie toutes les 20 secondes). Le programme prend la demande, télécharge l'audio (20 minutes maximum, pas de playlist), l'envoie et affiche le résultat ; la fiche suit l'avancement.
+
+Si YouTube redemande une vérification pour une vidéo, la demande échoue avec un message clair (sur la fiche) et il faut déposer le fichier audio à la main : le programme ne contourne aucune protection. N'utiliser que des chansons dont on a le droit de se servir.

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/admin";
 import { getSongDoc, slugify } from "@/lib/admin-songs";
 import { gcsResumableSession } from "@/lib/gcs";
-import { createJob, dispatchConfigured, dispatchJob, latestJob, parseChords, patchJob } from "@/lib/karaoke-jobs";
+import { createJob, dispatchConfigured, dispatchJob, getJob, latestJob, parseChords, parseYoutubeUrl, patchJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX } from "@/lib/media-pipeline";
 
@@ -23,14 +23,25 @@ export async function POST(req: Request) {
   const admin = await getAdmin();
   if (!admin) return forbidden();
   const body = (await req.json().catch(() => ({}))) as {
-    action?: "upload" | "start";
+    action?: "upload" | "start" | "cancel";
     songId?: number;
     filename?: string;
     contentType?: string;
     sourcePath?: string;
+    youtubeUrl?: string;
+    jobId?: string;
     paroles?: string;
     chords?: string;
   };
+  // Annuler une demande YouTube qui attend encore le programme du PC (ou un téléchargement resté en plan).
+  if (body.action === "cancel") {
+    const job = body.jobId ? await getJob(body.jobId) : null;
+    if (!job) return NextResponse.json({ error: "Demande introuvable." }, { status: 404 });
+    if (job.status !== "to_download" && job.status !== "downloading") return NextResponse.json({ error: "Cette demande est déjà lancée." }, { status: 409 });
+    await patchJob(job.id, { status: "failed", error: "Annulée depuis le back-office." });
+    return NextResponse.json({ ok: true });
+  }
+
   const song = body.songId ? await getSongDoc(body.songId) : null;
   if (!song) return NextResponse.json({ error: "Chanson introuvable." }, { status: 404 });
   const folder = `${song.artistSlug ?? "inconnu"}/${slugify(song.slug)}/`;
@@ -52,9 +63,11 @@ export async function POST(req: Request) {
 
   // 2. Lancement du traitement.
   if (body.action === "start") {
-    const sourcePath = safeObjectPath(body.sourcePath);
+    const youtube = body.youtubeUrl?.trim() ? parseYoutubeUrl(body.youtubeUrl) : null;
+    if (body.youtubeUrl?.trim() && !youtube) return NextResponse.json({ error: "Lien YouTube non reconnu : colle l'adresse d'une vidéo (pas d'une playlist)." }, { status: 400 });
+    const sourcePath = youtube ? "" : safeObjectPath(body.sourcePath);
     const paroles = (body.paroles ?? "").trim().slice(0, 30_000);
-    if (!sourcePath || !sourcePath.startsWith(`${folder}source-`)) return NextResponse.json({ error: "Fichier source manquant." }, { status: 400 });
+    if (!youtube && (!sourcePath || !sourcePath.startsWith(`${folder}source-`))) return NextResponse.json({ error: "Fichier source manquant." }, { status: 400 });
     if (paroles.split("\n").filter((l) => l.trim()).length < 2) return NextResponse.json({ error: "Colle le texte des paroles (une ligne chantée par ligne)." }, { status: 400 });
     let chords: string | null = null;
     if (body.chords?.trim()) {
@@ -67,7 +80,12 @@ export async function POST(req: Request) {
     }
     if (!dispatchConfigured())
       return NextResponse.json({ error: "Traitement automatique non configuré (GITHUB_DISPATCH_TOKEN, GITHUB_REPO, KARAOKE_WORKER_TOKEN) : voir MISE-EN-PROD.md." }, { status: 503 });
-    const job = await createJob({ songId: song.id, sourcePath, paroles, chords, by: admin.email });
+    if (youtube) {
+      // Le lien est téléchargé par le programme du PC (youtube_agent.py), qui lance ensuite le traitement.
+      const job = await createJob({ songId: song.id, sourcePath: "", folder, youtubeUrl: youtube.url, paroles, chords, by: admin.email });
+      return NextResponse.json({ job: { ...job, paroles: undefined, chords: undefined } });
+    }
+    const job = await createJob({ songId: song.id, sourcePath: sourcePath!, folder, paroles, chords, by: admin.email });
     try {
       await dispatchJob(job.id);
       await patchJob(job.id, { dispatched: true });

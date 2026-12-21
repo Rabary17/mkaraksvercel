@@ -4,6 +4,7 @@ import { useLibrary } from "@/components/providers/LibraryProvider";
 import { useUser } from "@/components/providers/UserProvider";
 import { SongRow } from "@/components/library/SongRow";
 import { Icon } from "@/components/ui/Icon";
+import { Paged } from "@/components/ui/Paged";
 import { getPrefs, setPrefs } from "@/lib/client/prefs";
 import type { SongLite } from "@/lib/client/db";
 
@@ -74,13 +75,17 @@ export default function OfflinePage() {
             <p className="text-muted">Aucun titre téléchargé. Touche l’icône de téléchargement à côté d’un titre.</p>
           </div>
         ) : (
+          <Paged items={songs} size={24} showTotal={songs.length > 24}>
+            {(page) => (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-2.5 md:gap-3">
-            {songs.map((s) => (
+            {page.map((s) => (
               <li key={s.songId} className={s.expired ? "opacity-50" : ""} title={s.expired ? "Reconnecte-toi en ligne pour réactiver ce titre" : `${s.mb} Mo`}>
                 <SongRow song={s} queue={songs.filter((x) => !x.expired)} showFavorite={false} />
               </li>
             ))}
           </ul>
+            )}
+          </Paged>
         )}
       </section>
     </div>

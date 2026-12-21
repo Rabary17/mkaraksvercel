@@ -5,7 +5,8 @@ import { Notice, Spinner, api, fmtDate } from "@/components/admin/ui";
 
 interface Job {
   id: string;
-  status: "queued" | "processing" | "done" | "failed";
+  status: "to_download" | "downloading" | "queued" | "processing" | "done" | "failed";
+  youtubeUrl?: string;
   step?: string;
   error?: string;
   createdAt: number;
@@ -42,6 +43,8 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
  */
 export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: number; lyricsHtml?: string; onFinished: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<"youtube" | "fichier">("youtube");
+  const [youtube, setYoutube] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [paroles, setParoles] = useState("");
   const [chords, setChords] = useState("");
@@ -66,7 +69,8 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
     void refresh().then((j) => (seenDone.current = j?.status === "done" ? j.id : null));
   }, [refresh]);
 
-  const running = job?.status === "queued" || job?.status === "processing";
+  const waitingPc = job?.status === "to_download" || job?.status === "downloading";
+  const running = waitingPc || job?.status === "queued" || job?.status === "processing";
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => void refresh(), 15_000);
@@ -82,8 +86,21 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
   }, [job, onFinished]);
 
   async function start() {
-    if (!file) return;
     setError(null);
+    if (mode === "youtube") {
+      try {
+        setBusy("Enregistrement de la demande…");
+        const r = await api<{ job: Job }>("/api/admin/karaoke", { method: "POST", json: { action: "start", songId, youtubeUrl: youtube, paroles, chords } });
+        setJob(r.job);
+        setYoutube("");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Erreur");
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
+    if (!file) return;
     try {
       setBusy("Envoi de la chanson… 0 %");
       const { uploadUrl, path } = await api<{ uploadUrl: string; path: string }>("/api/admin/karaoke", {
@@ -102,7 +119,18 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
     }
   }
 
-  const stuck = running && Date.now() - (job?.updatedAt ?? 0) > 45 * 60_000;
+  async function cancel() {
+    if (!job) return;
+    try {
+      await api("/api/admin/karaoke", { method: "POST", json: { action: "cancel", jobId: job.id } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erreur");
+    }
+    void refresh();
+  }
+
+  const stuck = running && !waitingPc && Date.now() - (job?.updatedAt ?? 0) > 45 * 60_000;
+  const ready = mode === "youtube" ? youtube.trim().length > 10 : Boolean(file);
   const lines = paroles.split("\n").filter((l) => l.trim()).length;
 
   return (
@@ -111,12 +139,12 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
         <h2 className="h-section">Créer le karaoké automatiquement</h2>
         {job && (
           <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${job.status === "done" ? "bg-teal text-white" : job.status === "failed" ? "bg-pink/15 text-pink-deep" : "bg-sand"}`}>
-            {job.status === "done" ? "Terminé" : job.status === "failed" ? "Échec" : job.status === "queued" ? "En attente" : "En cours"}
+            {job.status === "done" ? "Terminé" : job.status === "failed" ? "Échec" : job.status === "queued" || job.status === "to_download" ? "En attente" : "En cours"}
           </span>
         )}
       </div>
       <p className="text-sm text-muted">
-        Dépose la chanson complète et colle ses paroles : la voix est retirée, les paroles sont calées mot à mot, les accords, la tonalité et le tempo sont détectés.
+        Donne le lien YouTube de la chanson (ou dépose son fichier) et colle ses paroles : la voix est retirée, les paroles sont calées mot à mot, les accords, la tonalité et le tempo sont détectés.
         Compte une dizaine de minutes ; tu peux fermer cette page.
       </p>
       {!configured && <Notice>Traitement automatique pas encore configuré : voir « Karaoké automatique » dans MISE-EN-PROD.md.</Notice>}
@@ -124,8 +152,23 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
       {running && (
         <Notice>
           <span className="flex items-center gap-3">
-            <Spinner /> {job?.step ?? "En attente du démarrage sur GitHub…"} · lancé le {fmtDate(job?.createdAt)}
+            <Spinner />{" "}
+            {job?.status === "to_download"
+              ? "En attente du programme YouTube sur ton PC…"
+              : (job?.step ?? "En attente du démarrage sur GitHub…")}{" "}
+            · lancé le {fmtDate(job?.createdAt)}
           </span>
+          {job?.status === "to_download" && (
+            <span className="mt-2 block text-sm font-normal">
+              Sur ton PC, lance <code className="rounded bg-sand px-1.5 py-0.5">python scripts/karaoke/youtube_agent.py --once</code> (voir « Karaoké automatique » dans MISE-EN-PROD.md). Le lien est :{" "}
+              <span className="break-all">{job.youtubeUrl}</span>
+            </span>
+          )}
+          {waitingPc && (
+            <button type="button" onClick={cancel} className="mt-2 rounded-full bg-sand px-3 py-1.5 text-xs font-bold hover:bg-line">
+              Annuler cette demande
+            </button>
+          )}
           {stuck && <span className="mt-1 block text-sm">Aucune nouvelle depuis 45 min : le traitement a sans doute échoué. Tu peux le relancer.</span>}
         </Notice>
       )}
@@ -143,13 +186,35 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
 
       {(!running || stuck) && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => fileInput.current?.click()} className="btn-outline h-11 px-5 text-sm">
-              <Icon name="upload_file" size={20} /> {file ? "Changer de fichier" : "Choisir la chanson (MP3…)"}
-            </button>
-            {file && <span className="text-sm font-semibold break-all">{file.name} · {(file.size / 1e6).toFixed(1)} Mo</span>}
-            <input ref={fileInput} type="file" accept=".mp3,.m4a,.aac,.wav,.ogg,.flac,.opus,audio/*" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <div className="flex rounded-[28px] bg-sand p-1" role="tablist">
+            {(
+              [
+                ["youtube", "Lien YouTube"],
+                ["fichier", "Fichier audio"],
+              ] as const
+            ).map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={mode === key} onClick={() => setMode(key)} className={`h-10 flex-1 rounded-3xl text-sm font-extrabold ${mode === key ? "bg-ink text-white" : ""}`}>
+                {label}
+              </button>
+            ))}
           </div>
+          {mode === "youtube" ? (
+            <div>
+              <label className="field-label" htmlFor="auto-youtube">Lien de la vidéo YouTube</label>
+              <input id="auto-youtube" type="url" value={youtube} onChange={(e) => setYoutube(e.target.value)} className="field" placeholder="https://www.youtube.com/watch?v=…" />
+              <p className="mt-1 text-xs text-muted">
+                YouTube refuse les téléchargements faits depuis un serveur : l’audio est récupéré par un petit programme lancé sur ton PC, qui lance ensuite le traitement.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => fileInput.current?.click()} className="btn-outline h-11 px-5 text-sm">
+                <Icon name="upload_file" size={20} /> {file ? "Changer de fichier" : "Choisir la chanson (MP3…)"}
+              </button>
+              {file && <span className="text-sm font-semibold break-all">{file.name} · {(file.size / 1e6).toFixed(1)} Mo</span>}
+              <input ref={fileInput} type="file" accept=".mp3,.m4a,.aac,.wav,.ogg,.flac,.opus,audio/*" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            </div>
+          )}
           <div>
             <label className="field-label" htmlFor="auto-paroles">Paroles à caler</label>
             <textarea id="auto-paroles" rows={10} value={paroles} onChange={(e) => setParoles(e.target.value)} className="field h-auto py-3 font-mono text-sm"
@@ -169,8 +234,8 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
               placeholder={'[{"start": 0.73, "end": 2.25, "chord_majmin": "D:maj"}, …]  — vide : accords détectés automatiquement'} />
           </div>
           {error && <Notice kind="error">{error}</Notice>}
-          <button type="button" disabled={!file || lines < 2 || Boolean(busy)} onClick={start} className="btn-primary disabled:opacity-50">
-            {busy ?? "Créer le karaoké"}
+          <button type="button" disabled={!ready || lines < 2 || Boolean(busy)} onClick={start} className="btn-primary disabled:opacity-50">
+            {busy ?? (mode === "youtube" ? "Envoyer la demande" : "Créer le karaoké")}
           </button>
         </div>
       )}

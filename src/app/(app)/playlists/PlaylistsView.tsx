@@ -6,6 +6,7 @@ import { NewPlaylistSheet } from "@/components/library/NewPlaylistSheet";
 import { LoginNeeded } from "@/components/library/LoginNeeded";
 import { PLAYLIST_BG } from "@/components/library/playlist-colors";
 import { Icon } from "@/components/ui/Icon";
+import { Paged } from "@/components/ui/Paged";
 
 /** Écran 07 : grille de playlists colorées + création. */
 export function PlaylistsView() {
@@ -33,27 +34,31 @@ export function PlaylistsView() {
         </button>
       </div>
 
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-4">
-        {lib.playlists.map((pl) => (
-          <li key={pl.id}>
-            <Link href={`/playlists/${pl.id}`} className={`flex aspect-[1.15] flex-col justify-between rounded-[24px] p-4 transition hover:-translate-y-0.5 md:p-5 ${PLAYLIST_BG[pl.color]}`}>
-              <Icon name="queue_music" size={30} />
-              <span>
-                <span className="line-clamp-2 font-display text-lg leading-tight font-bold md:text-xl">{pl.name}</span>
-                <span className="flex items-center gap-1 text-sm font-semibold opacity-90">
-                  {pl.songs.length} titres {pl.offline && <Icon name="download_for_offline" size={16} />}
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-        <li>
-          <button onClick={() => setOpen(true)} className="flex aspect-[1.15] w-full flex-col items-center justify-center gap-2 rounded-[24px] border-2 border-dashed border-line font-bold text-muted hover:border-ink hover:text-ink">
-            <Icon name="add_circle" size={36} />
-            Nouvelle playlist
-          </button>
-        </li>
-      </ul>
+      <Paged items={lib.playlists} size={11} showTotal={lib.playlists.length > 11}>
+        {(page) => (
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-4">
+            {page.map((pl) => (
+              <li key={pl.id}>
+                <Link href={`/playlists/${pl.id}`} className={`flex aspect-[1.15] flex-col justify-between rounded-[24px] p-4 transition hover:-translate-y-0.5 md:p-5 ${PLAYLIST_BG[pl.color]}`}>
+                  <Icon name="queue_music" size={30} />
+                  <span>
+                    <span className="line-clamp-2 font-display text-lg leading-tight font-bold md:text-xl">{pl.name}</span>
+                    <span className="flex items-center gap-1 text-sm font-semibold opacity-90">
+                      {pl.songs.length} titres {pl.offline && <Icon name="download_for_offline" size={16} />}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+            <li>
+              <button onClick={() => setOpen(true)} className="flex aspect-[1.15] w-full flex-col items-center justify-center gap-2 rounded-[24px] border-2 border-dashed border-line font-bold text-muted hover:border-ink hover:text-ink">
+                <Icon name="add_circle" size={36} />
+                Nouvelle playlist
+              </button>
+            </li>
+          </ul>
+        )}
+      </Paged>
 
       <NewPlaylistSheet open={open} onClose={() => setOpen(false)} onCreated={(p) => router.push(`/playlists/${p.id}`)} />
     </div>

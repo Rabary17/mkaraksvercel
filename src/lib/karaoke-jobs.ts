@@ -7,7 +7,27 @@ import { adminDb } from "@/lib/firebase-admin";
  * GitHub Actions fait le traitement (scripts/karaoke), puis renvoie les fichiers sur la fiche.
  * Une demande = un document Firestore `karaokeJobs/{id}`.
  */
-export type JobStatus = "queued" | "processing" | "done" | "failed";
+export type JobStatus = "to_download" | "downloading" | "queued" | "processing" | "done" | "failed";
+
+/** Lien YouTube accepté : une vidéo (pas une playlist), adresse normalisée. */
+export function parseYoutubeUrl(raw: string): { id: string; url: string } | null {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  let id: string | null = null;
+  if (host === "youtu.be") id = u.pathname.slice(1).split("/")[0] || null;
+  else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+    if (u.pathname === "/watch") id = u.searchParams.get("v");
+    else if (/^\/(shorts|embed|live)\//.test(u.pathname)) id = u.pathname.split("/")[2] || null;
+  }
+  if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+  return { id, url: `https://www.youtube.com/watch?v=${id}` };
+}
 
 export interface JobChord {
   start: number;
@@ -18,7 +38,9 @@ export interface JobChord {
 export interface KaraokeJob {
   id: string;
   songId: number;
-  sourcePath: string; // sans le préfixe file/
+  sourcePath: string; // sans le préfixe file/ ; vide tant que la vidéo YouTube n'est pas téléchargée
+  folder?: string; // dossier de la chanson dans le bucket (avec / final)
+  youtubeUrl?: string; // si la chanson vient d'un lien YouTube
   paroles: string;
   chords: string | null; // JSON des accords fournis à la main, sinon détection automatique
   status: JobStatus;
@@ -49,12 +71,20 @@ export function parseChords(raw: string): JobChord[] {
   });
 }
 
-export async function createJob(input: Pick<KaraokeJob, "songId" | "sourcePath" | "paroles" | "chords" | "by">): Promise<KaraokeJob> {
+export async function createJob(input: Pick<KaraokeJob, "songId" | "sourcePath" | "paroles" | "chords" | "by"> & { folder: string; youtubeUrl?: string }): Promise<KaraokeJob> {
   const now = Date.now();
   const id = `${input.songId}-${now.toString(36)}`;
-  const job: KaraokeJob = { id, ...input, status: "queued", dispatched: false, createdAt: now, updatedAt: now };
+  const { youtubeUrl, ...rest } = input;
+  // Firestore refuse les valeurs « undefined » : le lien n'est écrit que s'il existe.
+  const job: KaraokeJob = { id, ...rest, ...(youtubeUrl ? { youtubeUrl } : {}), status: youtubeUrl ? "to_download" : "queued", dispatched: false, createdAt: now, updatedAt: now };
   await adminDb.collection(JOBS).doc(id).set(job);
   return job;
+}
+
+/** Demandes YouTube qui attendent le programme du PC (tri en mémoire : pas d'index composé). */
+export async function pendingYoutubeJobs(): Promise<KaraokeJob[]> {
+  const snap = await adminDb.collection(JOBS).where("status", "==", "to_download").get();
+  return snap.docs.map((d) => d.data() as KaraokeJob).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export async function getJob(id: string): Promise<KaraokeJob | null> {
@@ -101,4 +131,4 @@ export function workerAllowed(req: Request): boolean {
 }
 
 /** Dossier de la chanson dans le bucket : les fichiers d'une demande ne peuvent aller que là. */
-export const jobFolder = (job: Pick<KaraokeJob, "sourcePath">) => job.sourcePath.slice(0, job.sourcePath.lastIndexOf("/") + 1);
+export const jobFolder = (job: Pick<KaraokeJob, "sourcePath" | "folder">) => job.folder ?? job.sourcePath.slice(0, job.sourcePath.lastIndexOf("/") + 1);

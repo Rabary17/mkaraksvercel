@@ -89,7 +89,7 @@ export function SearchView() {
 
           <section className="order-2 space-y-4 lg:order-1">
             <h2 className="h-section">Titres · {result.songsTotal}</h2>
-            <SongGrid songs={result.songs} empty="Aucun titre trouvé." />
+            <SongGrid songs={result.songs} empty="Aucun titre trouvé." resetKey={query} />
           </section>
         </div>
       )}

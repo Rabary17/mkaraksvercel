@@ -7,6 +7,7 @@ import { SongRow } from "@/components/library/SongRow";
 import { PlayAllButton } from "@/components/library/PlayAllButton";
 import { PLAYLIST_BG } from "@/components/library/playlist-colors";
 import { Icon } from "@/components/ui/Icon";
+import { Paged } from "@/components/ui/Paged";
 
 export default function PlaylistPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -67,8 +68,10 @@ export default function PlaylistPage({ params }: { params: Promise<{ id: string 
           Ajoute des titres depuis leur page avec le bouton <Icon name="playlist_add" size={20} className="align-middle" />.
         </div>
       ) : (
+        <Paged items={pl.songs} size={24} showTotal={pl.songs.length > 24}>
+          {(page) => (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-2.5 md:gap-3">
-          {pl.songs.map((s) => (
+          {page.map((s) => (
             <li key={s.songId}>
               <SongRow
                 song={s}
@@ -83,6 +86,8 @@ export default function PlaylistPage({ params }: { params: Promise<{ id: string 
             </li>
           ))}
         </ul>
+          )}
+        </Paged>
       )}
     </div>
   );

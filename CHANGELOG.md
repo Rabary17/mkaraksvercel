@@ -6,6 +6,11 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.7.0 — 21 décembre 2026
+
+- Nouveau : pagination de toutes les listes longues : titres d'un artiste et résultats de recherche (24 par page), favoris, playlists et leur contenu, titres téléchargés, et dans le back-office les karaokés (30), les messages (15), les bulletins de vote (25) et le journal des votes (20). La page reste dans l'adresse (`?page=2`) : un lien ou un rechargement la retrouve. La liste des utilisateurs du back-office, l'accueil et les artistes l'étaient déjà.
+- Nouveau : création d'un karaoké à partir d'un lien YouTube. Le back-office enregistre la demande ; le programme `scripts/karaoke/youtube_agent.py`, lancé sur le PC (YouTube bloque les serveurs), télécharge l'audio, le dépose, puis le traitement GitHub démarre seul. Une demande en attente peut être annulée depuis la fiche. Voir MISE-EN-PROD.md.
+
 ## 1.6.1 — 21 décembre 2026
 
 - Correctif : le `lyrics.json` produit par le script de karaoké automatique a maintenant exactement la forme des fichiers déjà présents dans le stockage (par ligne `start`, `end`, `text`, `language`, `words` ; par mot `word`, `start`, `end`, `score` valant `"N/A"` ; JSON compact), au lieu d'avoir un score numérique et une ligne en plus.

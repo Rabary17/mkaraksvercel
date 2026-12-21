@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Paged } from "@/components/ui/Paged";
 import { Icon } from "@/components/ui/Icon";
 import { Notice, PageTitle, Spinner, api, fmtDate, useApi } from "@/components/admin/ui";
 import { AUTH_LABEL, type AuthStatus, CONTEST, type ContestDoc, type Phase, type Proposal, type Timeline, type VoteDoc, phaseAt } from "@/lib/contest-rules";
@@ -134,36 +135,46 @@ export default function ContestAdmin() {
                 Afficher les {doc.voters} votants
               </button>
             ) : (
-              <div className="overflow-x-auto rounded-[20px] bg-white">
-                <table className="w-full text-left text-sm">
-                  <thead className="text-muted"><tr><th className="px-4 py-3">Membre</th><th className="px-4 py-3">Voix</th><th className="px-4 py-3">Premier vote</th><th className="px-4 py-3">Dernier changement</th></tr></thead>
-                  <tbody className="divide-y divide-sand">
-                    {votes.map((v) => (
-                      <tr key={v.uid}>
-                        <td className="px-4 py-2.5"><span className="font-bold">{v.name}</span><br /><span className="text-muted">{v.email}</span></td>
-                        <td className="px-4 py-2.5">{v.keys.length ? v.keys.map(titleOf).join(" · ") : "— (voix retirées)"}</td>
-                        <td className="px-4 py-2.5 whitespace-nowrap">{fmtDate(v.createdAt)}</td>
-                        <td className="px-4 py-2.5 whitespace-nowrap">{fmtDate(v.updatedAt)}</td>
-                      </tr>
-                    ))}
-                    {votes.length === 0 && <tr><td className="px-4 py-4 text-muted" colSpan={4}>Aucun vote.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                {votes.length === 0 && <p className="rounded-[20px] bg-white px-4 py-4 text-sm text-muted">Aucun vote.</p>}
+                <Paged items={votes} size={25} pageKey="votes" showTotal={votes.length > 25}>
+                  {(page) => (
+                  <div className="overflow-x-auto rounded-[20px] bg-white">
+                    <table className="w-full text-left text-sm">
+                      <thead className="text-muted"><tr><th className="px-4 py-3">Membre</th><th className="px-4 py-3">Voix</th><th className="px-4 py-3">Premier vote</th><th className="px-4 py-3">Dernier changement</th></tr></thead>
+                      <tbody className="divide-y divide-sand">
+                        {page.map((v) => (
+                          <tr key={v.uid}>
+                            <td className="px-4 py-2.5"><span className="font-bold">{v.name}</span><br /><span className="text-muted">{v.email}</span></td>
+                            <td className="px-4 py-2.5">{v.keys.length ? v.keys.map(titleOf).join(" · ") : "— (voix retirées)"}</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">{fmtDate(v.createdAt)}</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">{fmtDate(v.updatedAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  )}
+                </Paged>
+              </>
             )}
           </section>
 
           <section className="space-y-3">
             <h2 className="h-section">Journal</h2>
-            <ol className="divide-y divide-sand rounded-[20px] bg-white text-sm">
-              {[...doc.log].reverse().map((l, i) => (
-                <li key={i} className="flex flex-wrap gap-x-4 px-4 py-2.5">
-                  <span className="w-40 shrink-0 text-muted">{fmtDate(l.at)}</span>
-                  <span className="min-w-0 flex-1">{l.text}</span>
-                  <span className="text-muted">{l.by}</span>
-                </li>
-              ))}
-            </ol>
+            <Paged items={[...doc.log].reverse()} size={20} pageKey="journal" showTotal={doc.log.length > 20}>
+              {(page) => (
+                <ol className="divide-y divide-sand rounded-[20px] bg-white text-sm">
+                  {page.map((l, i) => (
+                    <li key={i} className="flex flex-wrap gap-x-4 px-4 py-2.5">
+                      <span className="w-40 shrink-0 text-muted">{fmtDate(l.at)}</span>
+                      <span className="min-w-0 flex-1">{l.text}</span>
+                      <span className="text-muted">{l.by}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </Paged>
           </section>
         </div>
       )}
