@@ -270,6 +270,21 @@ def aligner(voix16: np.ndarray, lignes: list[str], device: str | None = None) ->
     return sortie, rapport
 
 
+def format_lyrics(synchro: list[dict]) -> list[dict]:
+    """Même forme que les lyrics.json déjà présents dans le stockage : par ligne exactement
+    start/end/text/language/words, par mot word/start/end/score, et le score vaut "N/A"."""
+    return [
+        {
+            "start": l["start"],
+            "end": l["end"],
+            "text": l["text"],
+            "language": None,
+            "words": [{"word": w["word"], "start": w["start"], "end": w["end"], "score": "N/A"} for w in l["words"]],
+        }
+        for l in synchro
+    ]
+
+
 def transcrire(voix16: np.ndarray, langue: str | None = "mg", taille: str = "small") -> list[str]:
     """Sans texte fourni : transcription automatique. Inutilisable en malgache (testé) ; correct en français ou anglais."""
     try:
@@ -418,7 +433,7 @@ def mp3_vers_karaoke(
     if accords_fournis:
         segs, source_accords = accords_fournis, "fournis"
 
-    (dossier / "lyrics.json").write_text(json.dumps(synchro, ensure_ascii=False, indent=1), encoding="utf-8")
+    (dossier / "lyrics.json").write_text(json.dumps(format_lyrics(synchro)), encoding="utf-8")  # JSON compact, comme les fichiers du stockage
     (dossier / "chord.json").write_text(json.dumps(segs, ensure_ascii=False), encoding="utf-8")
     resultat = {
         "source": mp3.name,

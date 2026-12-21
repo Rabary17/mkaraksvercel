@@ -6,6 +6,10 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.6.1 — 21 décembre 2026
+
+- Correctif : le `lyrics.json` produit par le script de karaoké automatique a maintenant exactement la forme des fichiers déjà présents dans le stockage (par ligne `start`, `end`, `text`, `language`, `words` ; par mot `word`, `start`, `end`, `score` valant `"N/A"` ; JSON compact), au lieu d'avoir un score numérique et une ligne en plus.
+
 ## 1.6.0 — 21 décembre 2026
 
 - Nouveau : quand un visiteur non connecté est invité à se connecter (lecteur, favoris, playlists, téléchargement, bouton « Se connecter »), il revient après connexion ou inscription à la page où il était, et non plus à l'accueil.
