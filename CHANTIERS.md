@@ -17,6 +17,7 @@ Principe : garder les pistes séparées au lieu de les additionner, transposer c
 Décisions prises (21 décembre 2026) :
 - On part de la **qualité**, pas de la quantité : compression au maximum **sans perte audible** (le banc d'essai compare MP3, AAC et Opus à l'écoute).
 - **Le catalogue sera refait entièrement** une fois le processus validé : aucune conversion de l'ancien catalogue (instrumentaux seuls) n'est prévue.
+- **Compression des pistes : Opus à 48 kbps par piste** (choix du 23 décembre, après un premier essai sur une chanson). Quatre pistes pèsent alors ≈ 5,5 Mo pour 4 minutes, soit le poids d'un seul fichier MP3 192 actuel. À valider : écoute de la somme des pistes et d'une piste seule (voix lead en solo), lecture d'Opus sur iPhone/Safari. Le débit reste réglable par type de piste, les pistes d'origine sans perte sont conservées en privé (pour réencoder sans refaire la séparation), et une piste absente n'est pas stockée.
 - Les **notes de la voix** serviront aux **concours** : chaque note chantée par l'utilisateur sera comparée à celle de l'original pour donner une note.
 
 Phases :
