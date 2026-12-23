@@ -4,7 +4,7 @@ But : décider avec des **écoutes réelles** avant de construire le nouveau pro
 Ce kit répond à quatre questions, chacune avec ses fichiers à écouter :
 
 1. **Séparation** : quel modèle sépare le mieux (batterie, basse, voix, claviers, guitare) ? Quelles pistes sont réellement présentes dans la chanson ? La voix lead se sépare-t-elle des chœurs ?
-2. **Ton** : à +4, +6, +8 ou −6, le moteur actuel du site, Rubber Band, et la méthode « batterie fixe + basse replacée à la bonne octave » : laquelle sonne le mieux ? (test à l'aveugle)
+2. **Ton** : à +4, +6, +8 ou −6, le moteur actuel du site, Rubber Band, « batterie fixe » seule (témoin) et « batterie fixe + basse replacée à la bonne octave » : laquelle sonne le mieux ? (test à l'aveugle)
 3. **Notes** : la mélodie chantée, la basse et les autres instruments sont-ils bien retrouvés ? Visionneuse piano-roll + clavier virtuel.
 4. **Compression** : combien pèsent toutes les pistes ensemble en MP3 / AAC / Opus, pour quelle perte ?
 
@@ -37,9 +37,12 @@ Les résultats arrivent dans `resultats/<chanson>/` :
 | Dossier | Contenu |
 |---|---|
 | `separation/<modèle>/` | une piste par instrument (`drums`, `bass`, `other`, `vocals`, + `guitar`/`piano` pour `htdemucs_6s`, + `lead`/`choeurs` avec `--karaoke`) et `separation.json` (niveau de chaque piste, présence, fidélité de la somme) |
-| `ton/test_aveugle.html` | à ouvrir dans le navigateur : 3 versions mélangées par décalage, notes de 1 à 5, bouton « Révéler » |
+| `ton/test_aveugle.html` | à ouvrir dans le navigateur : 4 versions mélangées par décalage, notes de 1 à 5, bouton « Révéler » |
 | `notes/visionneuse.html` | piano-roll et clavier virtuel synchronisés avec la piste ; `*.json` = notes `[début s, durée s, note MIDI, vélocité]` et `voix_contour.json` (hauteur chantée toutes les 20 ms, base du futur score de concours) |
 | `codec/` | fichiers compressés à écouter + tableau des poids dans le terminal |
+
+Refaire seulement le test du ton sur des pistes déjà séparées (rapide, sans nouvelle séparation) :
+`python scripts/karaoke/bench/bench.py ton --pistes resultats/<chanson>/separation/htdemucs --sortie resultats/<chanson>/ton2 --decalages=-4,4,6`
 
 Chaque étape peut aussi être lancée seule : `separer`, `ton`, `notes`, `codec` (voir `--help`).
 On peut refaire `ton`, `notes` et `codec` sur n'importe quel dossier de pistes (par exemple après avoir changé de modèle).

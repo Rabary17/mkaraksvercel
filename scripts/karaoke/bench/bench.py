@@ -282,10 +282,16 @@ def cmd_ton(a) -> None:
             # même niveau sonore pour les trois (sinon le test à l'aveugle est faussé : le plus fort paraît meilleur)
             "actuel": somme_pistes([decaler_actuel(instrumental, n)], instrumental),
             "rubberband": somme_pistes([decaler_rubberband(instrumental, n, "melange")], instrumental),
+            # témoin : batterie fixe, tout le reste décalé ensemble avec le même réglage que « rubberband »
+            "batterie_fixe": somme_pistes(
+                [y["drums"], decaler_rubberband(sum(v for k, v in y.items() if k != "drums"), n, "melange")],
+                instrumental,
+            ),
+            # batterie fixe + basse replacée à la bonne octave + le reste décalé (même réglage que « rubberband »)
             "hybride": somme_pistes(
                 [y["drums"]]
                 + [decaler_rubberband(y["bass"], d_basse, "basse")]
-                + [decaler_rubberband(v, n, "tonal") for k, v in y.items() if k not in ("drums", "bass")],
+                + [decaler_rubberband(v, n, "melange") for k, v in y.items() if k not in ("drums", "bass")],
                 instrumental,
             ),
         }
@@ -312,7 +318,7 @@ def page_aveugle(sortie: Path, essais: dict[int, list[tuple[str, Path]]], f0) ->
         rnd.shuffle(items)
         lignes = []
         for i, (nom, p) in enumerate(items):
-            etiq = f"{n:+d}-{'ABC'[i]}"
+            etiq = f"{n:+d}-{'ABCD'[i]}"
             cle[etiq] = nom
             lignes.append(
                 f'<div class="v"><b>{etiq}</b> <audio controls preload="none" src="{html.escape(p.name)}"></audio> '
