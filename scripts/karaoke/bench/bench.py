@@ -160,6 +160,21 @@ def cmd_separer(a) -> None:
     print(f"\nPistes dans : {sortie}\nÉcoute chaque dossier, puis passe à l'étape « ton » avec --pistes <dossier>.")
 
 
+def recaler(ref: np.ndarray, test: np.ndarray, max_decal: int = 6000) -> np.ndarray:
+    """Retourne `ref` décalé pour qu'il coïncide avec `test` (retard mesuré sur 8 s, ±max_decal échantillons)."""
+    n = len(test) // 3
+    seg = test[n:n + SR * 8, 0].astype(np.float64)
+    cible = ref[max(0, n - max_decal): n + SR * 8 + max_decal, 0].astype(np.float64)
+    if len(seg) < SR or len(cible) < len(seg):
+        return ref
+    taille = 1 << (len(seg) + len(cible) - 1).bit_length()
+    c = np.fft.irfft(np.fft.rfft(cible, taille) * np.conj(np.fft.rfft(seg, taille)), taille)[: len(cible) - len(seg) + 1]
+    decal = int(np.argmax(c)) - (n - max(0, n - max_decal))
+    if decal > 0:
+        return ref[decal:]
+    return np.pad(ref, ((-decal, 0), (0, 0)))
+
+
 def analyser_pistes(dossier: Path, ref: np.ndarray) -> dict:
     """Niveau de chaque piste, présence, et fidélité de la somme au mix d'origine."""
     info: dict = {"pistes": {}}
@@ -172,6 +187,9 @@ def analyser_pistes(dossier: Path, ref: np.ndarray) -> dict:
         if p.stem in ("drums", "bass", "other", "vocals", "guitar", "piano"):
             somme = y[:n] if somme is None else somme[:n] + y[:n]
     if somme is not None:
+        # Le MP3 d'origine peut être lu avec un petit retard (délai de l'encodeur, ~1100 échantillons)
+        # selon le lecteur : sans recalage, la fidélité affichée serait fausse (≈ −3 dB).
+        ref = recaler(ref, somme)
         n = min(len(somme), len(ref))
         err = ref[:n] - somme[:n]
         info["fidelite_somme_db"] = round(db(rms(ref[:n])) - db(rms(err)), 1)  # SNR : plus haut = mieux
