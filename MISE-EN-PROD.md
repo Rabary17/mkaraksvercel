@@ -183,9 +183,11 @@ Dans `src/app/globals.css` : tout lien, bouton ou carte se soulève au survol (s
 
 ## Karaoké automatique
 
-Sur la fiche d'une chanson, « Créer le karaoké automatiquement » envoie la chanson complète dans le bucket, puis demande à GitHub Actions (workflow `karaoke.yml`) de faire le traitement avec `scripts/karaoke/`. Le programme renvoie l'instrumental (précédé d'un décompte de batteur), ses 16 versions dans les autres tons (−8 … +8), les paroles synchronisées et les accords ; le site les convertit, les chiffre et les rattache à la fiche, comme un dépôt fait à la main.
+Sur la fiche d'une chanson, « Créer le karaoké automatiquement » envoie la chanson complète dans le bucket, puis demande à GitHub Actions (workflow `karaoke.yml`) de faire le traitement avec `scripts/karaoke/`. Le programme renvoie l'instrumental (précédé d'un décompte de batteur), ses 16 versions dans les autres tons (−8 … +8), les paroles synchronisées, les accords et les notes de chaque instrument (mode musicien) ; le site les convertit, les chiffre et les rattache à la fiche, comme un dépôt fait à la main.
 
 Réglages, une seule fois :
+
+**Traitement sur l'ordinateur (depuis la 1.14.0).** Sur la fiche, choisir « Traitement sur : Mon ordinateur ». Sur le PC : mettre `KARAOKE_WORKER_TOKEN=…` dans `scripts/karaoke/.agent.env`, installer ffmpeg (`winget install Gyan.FFmpeg`), puis double-cliquer sur `scripts/karaoke/agent.bat` et laisser la fenêtre ouverte. La fiche indique si le programme est en ligne. Dans ce mode, GitHub n'est pas nécessaire ; les étapes ci-dessous ne concernent que le traitement sur GitHub.
 
 0. Copier `scripts/karaoke/karaoke.workflow.yml` vers `.github/workflows/karaoke.yml` (dossier à créer), puis committer et pousser sur `main` : GitHub ne lance que les workflows présents sur la branche principale. **À refaire à chaque évolution de ce fichier** (depuis la 1.11.0 il installe ffmpeg avec Rubber Band pour les versions par ton).
 1. Choisir un secret d'au moins 24 caractères aléatoires (par exemple avec `openssl rand -hex 24`).

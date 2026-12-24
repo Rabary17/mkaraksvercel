@@ -59,7 +59,7 @@ export function MusicianView({ notes, chords, pitch, getTime, loading }: Props) 
     lo -= 2;
     hi += 2;
     let raf = 0;
-    let lastLabel = "";
+    let lastLabel = "\u0000"; // jamais égal à un vrai libellé : le premier dessin écrit toujours
 
     const draw = () => {
       raf = requestAnimationFrame(draw);

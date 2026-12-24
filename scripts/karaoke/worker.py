@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Traite UNE demande de karaoké créée dans le back-office (lancé par GitHub Actions).
+Traite UNE demande de karaoké créée dans le back-office (lancé par GitHub Actions, ou par agent.py sur un PC).
 
     python worker.py <identifiant de la demande>
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 import sys
 import tempfile
 import traceback
@@ -27,6 +28,19 @@ SITE = os.environ.get("SITE_URL", "https://mkaraks.com").rstrip("/")
 TOKEN = os.environ.get("KARAOKE_WORKER_TOKEN", "")
 
 
+def _ssl() -> ssl.SSLContext:
+    """Certificats de `certifi` s'il est installé (magasin de Windows parfois périmé). Vérification jamais désactivée."""
+    try:
+        import certifi  # type: ignore
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:  # noqa: BLE001
+        return ssl.create_default_context()
+
+
+SSL_CTX = _ssl()
+
+
 def appel(job: str, corps: dict | None = None, delai: int = 120) -> dict:
     """GET (sans corps) ou POST JSON sur l'API du site réservée au traitement."""
     req = urllib.request.Request(
@@ -36,7 +50,7 @@ def appel(job: str, corps: dict | None = None, delai: int = 120) -> dict:
         headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "User-Agent": "mkaraks-worker"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=delai) as r:
+        with urllib.request.urlopen(req, timeout=delai, context=SSL_CTX) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="ignore")[:300]
@@ -48,24 +62,22 @@ def envoyer(job: str, kind: str, fichier: Path) -> None:
     session = appel(job, {"action": "upload", "kind": kind})
     type_mime = "application/json" if kind in ("lyrics", "chord") else ("audio/ogg" if fichier.suffix == ".ogg" else "audio/mpeg")
     req = urllib.request.Request(session["uploadUrl"], data=fichier.read_bytes(), method="PUT", headers={"Content-Type": type_mime})
-    with urllib.request.urlopen(req, timeout=300) as r:
+    with urllib.request.urlopen(req, timeout=300, context=SSL_CTX) as r:
         if r.status >= 300:
             raise RuntimeError(f"Dépôt refusé par le bucket ({r.status}).")
     appel(job, {"action": "attach", "kind": kind, "path": session["path"]})
 
 
-def main() -> int:
-    if len(sys.argv) != 2 or not TOKEN:
-        print("Usage : KARAOKE_WORKER_TOKEN=… python worker.py <demande>")
-        return 2
-    job = sys.argv[1]
+def executer(job: str) -> int:
+    """Traite la demande `job` de bout en bout. 0 = publié, 1 = échec (signalé au site)."""
     try:
         demande = appel(job)
         etape = lambda texte: (print(texte, flush=True), appel(job, {"action": "step", "step": texte}))  # noqa: E731
         with tempfile.TemporaryDirectory() as tmp:
             dossier = Path(tmp)
             source = dossier / ("source" + Path(demande["sourceName"]).suffix)
-            urllib.request.urlretrieve(demande["sourceUrl"], source)
+            with urllib.request.urlopen(demande["sourceUrl"], timeout=600, context=SSL_CTX) as r:
+                source.write_bytes(r.read())
             (dossier / "parole.txt").write_text(demande["paroles"], encoding="utf-8")
             r = mp3_vers_karaoke(source, dossier / "parole.txt", dossier / "sortie", accords_fournis=demande.get("chords"),
                                  decompte=os.environ.get("KARAOKE_DECOMPTE", "1") != "0", journal=etape)
@@ -112,6 +124,13 @@ def main() -> int:
         except Exception:
             pass
         return 1
+
+
+def main() -> int:
+    if len(sys.argv) != 2 or not TOKEN:
+        print("Usage : KARAOKE_WORKER_TOKEN=… python worker.py <demande>")
+        return 2
+    return executer(sys.argv[1])
 
 
 if __name__ == "__main__":

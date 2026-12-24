@@ -50,6 +50,7 @@ public/swe-worker-*.js
 
 # Réglages privés du programme YouTube (contient le secret)
 scripts/karaoke/.agent.env
+scripts/karaoke/.venv/
 
 # banc d'essai du karaoké (chansons de test et résultats : restent en local)
 /essais/

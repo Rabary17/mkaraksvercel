@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/admin";
 import { getSongDoc, slugify } from "@/lib/admin-songs";
 import { gcsResumableSession } from "@/lib/gcs";
-import { createJob, dispatchConfigured, dispatchJob, getJob, latestJob, missingConfig, parseChords, parseYoutubeUrl, patchJob } from "@/lib/karaoke-jobs";
+import { AGENT_ONLINE_MS, createJob, dispatchConfigured, getJob, getKaraokeSettings, latestJob, launchJob, missingConfig, parseChords, parseYoutubeUrl, patchJob, setRunner } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX } from "@/lib/media-pipeline";
 
@@ -15,15 +15,24 @@ export async function GET(req: Request) {
   if (!(await getAdmin())) return forbidden();
   const songId = Number(new URL(req.url).searchParams.get("songId"));
   if (!Number.isInteger(songId) || songId <= 0) return NextResponse.json({ error: "bad_id" }, { status: 400 });
-  const job = await latestJob(songId);
-  return NextResponse.json({ configured: dispatchConfigured(), missing: missingConfig(), job: job ? { ...job, paroles: undefined, chords: undefined } : null });
+  const [job, settings] = await Promise.all([latestJob(songId), getKaraokeSettings()]);
+  const a = settings.agent;
+  return NextResponse.json({
+    configured: dispatchConfigured(settings.runner),
+    missing: missingConfig(settings.runner),
+    runner: settings.runner,
+    githubReady: dispatchConfigured("github"),
+    agent: a ? { ...a, online: Date.now() - a.seenAt < AGENT_ONLINE_MS } : null,
+    job: job ? { ...job, paroles: undefined, chords: undefined } : null,
+  });
 }
 
 export async function POST(req: Request) {
   const admin = await getAdmin();
   if (!admin) return forbidden();
   const body = (await req.json().catch(() => ({}))) as {
-    action?: "upload" | "start" | "cancel";
+    action?: "upload" | "start" | "cancel" | "runner" | "move";
+    runner?: string;
     songId?: number;
     filename?: string;
     contentType?: string;
@@ -37,8 +46,32 @@ export async function POST(req: Request) {
   if (body.action === "cancel") {
     const job = body.jobId ? await getJob(body.jobId) : null;
     if (!job) return NextResponse.json({ error: "Demande introuvable." }, { status: 404 });
-    if (job.status !== "to_download" && job.status !== "downloading") return NextResponse.json({ error: "Cette demande est déjà lancée." }, { status: 409 });
+    // … ou une demande qui attend le programme de l'ordinateur sans avoir commencé.
+    const waitingLocal = job.status === "queued" && job.runner === "pc";
+    if (job.status !== "to_download" && job.status !== "downloading" && !waitingLocal) return NextResponse.json({ error: "Cette demande est déjà lancée." }, { status: 409 });
     await patchJob(job.id, { status: "failed", error: "Annulée depuis le back-office." });
+    return NextResponse.json({ ok: true });
+  }
+
+  // Où se font les traitements : ordinateur de l'administrateur ou GitHub. Vaut pour les demandes suivantes.
+  if (body.action === "runner") {
+    if (body.runner !== "pc" && body.runner !== "github") return NextResponse.json({ error: "Choix inconnu." }, { status: 400 });
+    await setRunner(body.runner, admin.email);
+    return NextResponse.json({ ok: true, runner: body.runner });
+  }
+  // Demande en attente sur l'ordinateur → envoyée à GitHub à la place (ordinateur éteint, par exemple).
+  if (body.action === "move") {
+    const job = body.jobId ? await getJob(body.jobId) : null;
+    if (!job) return NextResponse.json({ error: "Demande introuvable." }, { status: 404 });
+    if (job.status !== "queued" || job.runner !== "pc") return NextResponse.json({ error: "Cette demande n'attend pas l'ordinateur." }, { status: 409 });
+    if (!dispatchConfigured("github")) return NextResponse.json({ error: "GitHub n'est pas configuré (GITHUB_DISPATCH_TOKEN, GITHUB_REPO)." }, { status: 503 });
+    await patchJob(job.id, { runner: "github" });
+    try {
+      await launchJob({ id: job.id, runner: "github" });
+    } catch (e) {
+      await patchJob(job.id, { runner: "pc", step: "En attente du programme sur l'ordinateur" });
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Lancement impossible." }, { status: 502 });
+    }
     return NextResponse.json({ ok: true });
   }
 
@@ -78,23 +111,23 @@ export async function POST(req: Request) {
       }
       if (chords.length > 400_000) return NextResponse.json({ error: "Fichier d'accords trop volumineux." }, { status: 400 });
     }
-    if (!dispatchConfigured())
-      return NextResponse.json({ error: "Traitement automatique non configuré (GITHUB_DISPATCH_TOKEN, GITHUB_REPO, KARAOKE_WORKER_TOKEN) : voir MISE-EN-PROD.md." }, { status: 503 });
+    const { runner } = await getKaraokeSettings();
+    if (!dispatchConfigured(runner))
+      return NextResponse.json({ error: `Traitement automatique non configuré (${missingConfig(runner).join(", ")}) : voir MISE-EN-PROD.md.` }, { status: 503 });
     if (youtube) {
       // Le lien est téléchargé par le programme du PC (youtube_agent.py), qui lance ensuite le traitement.
-      const job = await createJob({ songId: song.id, sourcePath: "", folder, youtubeUrl: youtube.url, paroles, chords, by: admin.email });
+      const job = await createJob({ songId: song.id, sourcePath: "", folder, youtubeUrl: youtube.url, paroles, chords, by: admin.email, runner });
       return NextResponse.json({ job: { ...job, paroles: undefined, chords: undefined } });
     }
-    const job = await createJob({ songId: song.id, sourcePath: sourcePath!, folder, paroles, chords, by: admin.email });
+    const job = await createJob({ songId: song.id, sourcePath: sourcePath!, folder, paroles, chords, by: admin.email, runner });
     try {
-      await dispatchJob(job.id);
-      await patchJob(job.id, { dispatched: true });
+      await launchJob(job);
     } catch (e) {
       const error = e instanceof Error ? e.message : "Lancement impossible.";
       await patchJob(job.id, { status: "failed", error });
       return NextResponse.json({ error }, { status: 502 });
     }
-    return NextResponse.json({ job: { ...job, dispatched: true, paroles: undefined, chords: undefined } });
+    return NextResponse.json({ job: { ...job, dispatched: runner === "github", paroles: undefined, chords: undefined } });
   }
   return NextResponse.json({ error: "Action inconnue." }, { status: 400 });
 }

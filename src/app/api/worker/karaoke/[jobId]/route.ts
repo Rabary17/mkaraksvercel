@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { setSongNotes, setSongTone, updateSong } from "@/lib/admin-songs";
 import { gcsResumableSession, signGcsUrl, writerCreds } from "@/lib/gcs";
-import { dispatchJob, getJob, jobFolder, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
+import { getJob, jobFolder, launchJob, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX, processMedia, processNotes } from "@/lib/media-pipeline";
 import { MEDIA_KINDS, isToneKind, type MediaKind, type ToneKind } from "@/lib/types";
@@ -84,10 +84,9 @@ export async function POST(req: Request, ctx: Ctx) {
       case "source-ready": {
         const path = safeObjectPath(body.path);
         if (job.status !== "downloading" || !path || !path.startsWith(`${jobFolder(job)}source-`)) break;
-        await patchJob(job.id, { sourcePath: path, status: "queued", step: "En attente du traitement sur GitHub" });
+        await patchJob(job.id, { sourcePath: path });
         try {
-          await dispatchJob(job.id);
-          await patchJob(job.id, { dispatched: true });
+          await launchJob(job); // GitHub, ou attente du programme de l'ordinateur (selon la demande)
         } catch (e) {
           const error = e instanceof Error ? e.message : "Lancement impossible.";
           await patchJob(job.id, { status: "failed", error });

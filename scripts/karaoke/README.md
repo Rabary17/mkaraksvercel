@@ -43,6 +43,13 @@ chanté trois fois doit apparaître trois fois). Les titres de section (« Refra
 « (x2) ») sont ignorés. Sans texte, le script tente une transcription automatique
 (`pip install faster-whisper`), mais en malgache le résultat est inutilisable : fournissez le texte.
 
+## Traitement sur l'ordinateur de l'administrateur
+
+`agent.bat` (double-clic) installe la première fois les outils dans `.venv` puis lance `agent.py`, qui reste ouvert :
+il télécharge les liens YouTube demandés et, si le back-office est réglé sur « Mon ordinateur », fabrique les karaokés
+ici et les publie. Réglages dans `.agent.env` (`KARAOKE_WORKER_TOKEN=…`). `python agent.py --verifier` liste ce qui manque.
+Avec une carte NVIDIA, réinstaller torch en version CUDA dans `.venv` accélère beaucoup la séparation.
+
 ## Décompte de batteur
 
 Quatre claquements (« 1, 2, 3, 4 ») sont ajoutés devant l'instrumental, calés sur la pulsation mesurée de la chanson
@@ -50,6 +57,14 @@ Quatre claquements (« 1, 2, 3, 4 ») sont ajoutés devant l'instrumental, calé
 `KARAOKE_DECOMPTE=0` pour le programme de GitHub) ne l'ajoute pas. La ligne `decompte` de `karaoke.json` donne la durée,
 la période, et la « netteté » de la pulsation ; sous 1,25 la pulsation est jugée incertaine et le décompte précède
 simplement l'instant 0 (à écouter).
+
+## Notes des instruments (mode musicien)
+
+`notes.py` écrit `notes.json` : les notes de chaque instrument présent (voix, guitare, piano, basse, batterie, autres).
+Le procédé dépend de l'instrument (voir l'en-tête du fichier). Guitare et piano demandent une seconde séparation
+(`htdemucs_6s`) et, pour les accords plaqués, Basic Pitch :
+`pip install onnxruntime pretty_midi mir_eval resampy` puis `pip install --no-deps basic-pitch==0.4.0`.
+Sans Basic Pitch, seule la ligne principale de ces instruments est notée. `--sans-notes` saute l'étape.
 
 ## Versions dans chaque ton
 

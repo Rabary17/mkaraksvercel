@@ -3,10 +3,21 @@ import { timingSafeEqual } from "node:crypto";
 import { adminDb } from "@/lib/firebase-admin";
 
 /**
- * Création automatique d'un karaoké : le back-office dépose la chanson complète et le texte,
- * GitHub Actions fait le traitement (scripts/karaoke), puis renvoie les fichiers sur la fiche.
+ * Création automatique d'un karaoké : le back-office dépose la chanson complète et le texte, le traitement
+ * (scripts/karaoke) tourne soit sur l'ordinateur de l'administrateur (programme agent.py), soit sur GitHub Actions,
+ * puis renvoie les fichiers sur la fiche. Le choix se fait au back-office (meta/karaoke).
  * Une demande = un document Firestore `karaokeJobs/{id}`.
  */
+export type Runner = "pc" | "github";
+
+export interface KaraokeSettings {
+  runner: Runner;
+  /** Dernier signe de vie du programme de l'ordinateur (agent.py). */
+  agent?: { seenAt: number; name: string; busy: boolean; capable: boolean };
+}
+/** Le programme de l'ordinateur est « en ligne » s'il a donné signe de vie depuis moins de 3 minutes. */
+export const AGENT_ONLINE_MS = 3 * 60_000;
+
 export type JobStatus = "to_download" | "downloading" | "queued" | "processing" | "done" | "failed";
 
 /** Lien YouTube accepté : une vidéo (pas une playlist), adresse normalisée. */
@@ -47,6 +58,8 @@ export interface KaraokeJob {
   step?: string;
   error?: string;
   dispatched: boolean;
+  /** Où le traitement se fait : sur l'ordinateur de l'administrateur ou sur GitHub (absent : GitHub). */
+  runner?: Runner;
   by: string;
   createdAt: number;
   updatedAt: number;
@@ -71,7 +84,7 @@ export function parseChords(raw: string): JobChord[] {
   });
 }
 
-export async function createJob(input: Pick<KaraokeJob, "songId" | "sourcePath" | "paroles" | "chords" | "by"> & { folder: string; youtubeUrl?: string }): Promise<KaraokeJob> {
+export async function createJob(input: Pick<KaraokeJob, "songId" | "sourcePath" | "paroles" | "chords" | "by"> & { folder: string; youtubeUrl?: string; runner: Runner }): Promise<KaraokeJob> {
   const now = Date.now();
   const id = `${input.songId}-${now.toString(36)}`;
   const { youtubeUrl, ...rest } = input;
@@ -79,6 +92,44 @@ export async function createJob(input: Pick<KaraokeJob, "songId" | "sourcePath" 
   const job: KaraokeJob = { id, ...rest, ...(youtubeUrl ? { youtubeUrl } : {}), status: youtubeUrl ? "to_download" : "queued", dispatched: false, createdAt: now, updatedAt: now };
   await adminDb.collection(JOBS).doc(id).set(job);
   return job;
+}
+
+const SETTINGS = () => adminDb.collection("meta").doc("karaoke");
+
+export async function getKaraokeSettings(): Promise<KaraokeSettings> {
+  const d = (await SETTINGS().get()).data() as Partial<KaraokeSettings> | undefined;
+  return { runner: d?.runner === "pc" ? "pc" : "github", agent: d?.agent };
+}
+
+export async function setRunner(runner: Runner, by: string): Promise<void> {
+  await SETTINGS().set({ runner, runnerBy: by, runnerAt: Date.now() }, { merge: true });
+}
+
+/** Signe de vie du programme de l'ordinateur. Écrit au plus une fois par minute (quota d'écritures), sauf changement d'état. */
+export async function agentHeartbeat(current: KaraokeSettings, info: { name: string; busy: boolean; capable: boolean }): Promise<void> {
+  const a = current.agent;
+  if (a && Date.now() - a.seenAt < 60_000 && a.busy === info.busy && a.capable === info.capable && a.name === info.name) return;
+  await SETTINGS().set({ agent: { ...info, seenAt: Date.now() } }, { merge: true });
+}
+
+/** Demandes prêtes qui attendent le programme de l'ordinateur (tri en mémoire : pas d'index composé). */
+export async function pendingLocalJobs(): Promise<KaraokeJob[]> {
+  const snap = await adminDb.collection(JOBS).where("status", "==", "queued").get();
+  return snap.docs
+    .map((d) => d.data() as KaraokeJob)
+    .filter((j) => j.runner === "pc" && j.sourcePath)
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** Fait partir le traitement d'une demande prête : réveil de GitHub, ou simple attente du programme de l'ordinateur. */
+export async function launchJob(job: Pick<KaraokeJob, "id" | "runner">): Promise<void> {
+  if (job.runner === "pc") {
+    await patchJob(job.id, { status: "queued", step: "En attente du programme sur l'ordinateur", error: "" });
+    return;
+  }
+  await patchJob(job.id, { status: "queued", step: "En attente du traitement sur GitHub", error: "" });
+  await dispatchJob(job.id);
+  await patchJob(job.id, { dispatched: true });
 }
 
 /** Demandes YouTube qui attendent le programme du PC (tri en mémoire : pas d'index composé). */
@@ -105,8 +156,9 @@ export async function latestJob(songId: number): Promise<KaraokeJob | null> {
 }
 
 /** Noms (jamais les valeurs) des variables d'environnement qui manquent au traitement automatique. */
-export const missingConfig = () => ["GITHUB_DISPATCH_TOKEN", "GITHUB_REPO", "KARAOKE_WORKER_TOKEN"].filter((n) => !process.env[n]?.trim());
-export const dispatchConfigured = () => missingConfig().length === 0;
+export const missingConfig = (runner: Runner = "github") =>
+  (runner === "pc" ? ["KARAOKE_WORKER_TOKEN"] : ["GITHUB_DISPATCH_TOKEN", "GITHUB_REPO", "KARAOKE_WORKER_TOKEN"]).filter((n) => !process.env[n]?.trim());
+export const dispatchConfigured = (runner: Runner = "github") => missingConfig(runner).length === 0;
 
 /** Réveille le traitement sur GitHub Actions (scripts/karaoke/karaoke.workflow.yml, à copier dans .github/workflows/). */
 export async function dispatchJob(jobId: string): Promise<void> {

@@ -148,7 +148,7 @@ def traiter(demande: dict) -> bool:
                 if r.status >= 300:
                     raise RuntimeError(f"Dépôt refusé par le bucket ({r.status}).")
             appel(f"/{job}", {"action": "source-ready", "path": session["path"]})
-        print("  ✔ audio envoyé : le traitement démarre sur GitHub (suivi sur la fiche du back-office).")
+        print("  ✔ audio envoyé : le traitement suit (sur cet ordinateur ou sur GitHub, selon le réglage du back-office).")
         return True
     except Exception as e:  # noqa: BLE001
         message = message_clair(e)
