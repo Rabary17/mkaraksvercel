@@ -84,8 +84,8 @@ def ecrire_mp3(chemin: Path, audio: np.ndarray, sr: int, debit: str = "192k") ->
 
 # ───────────────────── 1. séparation voix / musique ─────────────────────
 
-def separer(mix: np.ndarray, modele: str = "htdemucs", device: str | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """mix : (2, n) à 44,1 kHz. Renvoie (instrumental, voix), mêmes formes."""
+def separer_pistes(mix: np.ndarray, modele: str = "htdemucs", device: str | None = None) -> dict[str, np.ndarray]:
+    """mix : (2, n) à 44,1 kHz. Renvoie une piste par source : drums, bass, other, vocals (mêmes formes)."""
     import torch
     from demucs.apply import apply_model
     from demucs.pretrained import get_model
@@ -99,10 +99,14 @@ def separer(mix: np.ndarray, modele: str = "htdemucs", device: str | None = None
     with torch.no_grad():
         pistes = apply_model(net, ((x - moy) / ect)[None], device=device, split=True, overlap=0.25, shifts=0, progress=False)[0]
     pistes = pistes * ect + moy
-    i = net.sources.index("vocals")
-    voix = pistes[i]
-    instrumental = pistes.sum(0) - voix
-    return instrumental.cpu().numpy(), voix.cpu().numpy()
+    return {nom: pistes[i].cpu().numpy() for i, nom in enumerate(net.sources)}
+
+
+def separer(mix: np.ndarray, modele: str = "htdemucs", device: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """mix : (2, n) à 44,1 kHz. Renvoie (instrumental, voix), mêmes formes."""
+    pistes = separer_pistes(mix, modele, device)
+    voix = pistes["vocals"]
+    return sum(v for k, v in pistes.items() if k != "vocals"), voix
 
 
 # ───────────────────── 2. paroles : nettoyage ─────────────────────
@@ -382,6 +386,7 @@ def mp3_vers_karaoke(
     langue: str | None = "mg",
     device: str | None = None,
     accords_fournis: list[dict] | None = None,
+    tons: bool = True,
     journal=print,
 ) -> dict:
     """
@@ -393,6 +398,7 @@ def mp3_vers_karaoke(
     sortie   : dossier de résultat (par défaut : celui du MP3).
     accords_fournis : accords saisis à la main (liste de {start, end, chord_majmin}) ; ils remplacent
                la détection automatique. La tonalité et le tempo restent calculés.
+    tons     : fabrique aussi l'instrumental dans les 12 tons (−6 … +6), méthode « hybride » (tonalite.py), Opus 48 kbit/s.
     Renvoie un dictionnaire : chemins des fichiers, tonalité, tempo, rapport de qualité.
     """
     mp3 = Path(mp3)
@@ -403,11 +409,13 @@ def mp3_vers_karaoke(
     journal(f"[1/4] Séparation voix / musique ({modele})…")
     mix = lire_audio(mp3, SR_SEP, 2)
     duree = mix.shape[1] / SR_SEP
-    instrumental, voix = separer(mix, modele, device)
+    pistes = separer_pistes(mix, modele, device)
+    voix = pistes["vocals"]
+    instrumental = sum(v for k, v in pistes.items() if k != "vocals")
     ecrire_mp3(dossier / "instrument.mp3", instrumental, SR_SEP)
     ecrire_mp3(dossier / "vocal.mp3", voix, SR_SEP)
 
-    journal("[2/4] Paroles…")
+    journal("[2/5] Paroles…")
     import librosa
 
     voix16 = librosa.resample(voix.mean(0), orig_sr=SR_SEP, target_sr=SR_ALI).astype(np.float32)
@@ -423,11 +431,11 @@ def mp3_vers_karaoke(
     if not lignes:
         raise RuntimeError("Les paroles sont vides.")
 
-    journal(f"[3/4] Calage de {len(lignes)} lignes sur la voix…")
+    journal(f"[3/5] Calage de {len(lignes)} lignes sur la voix…")
     synchro, rapport = aligner(voix16, lignes, device)
     rapport["source_paroles"] = source
 
-    journal("[4/4] Accords, tonalité, tempo…")
+    journal("[4/5] Accords, tonalité, tempo…")
     segs, tonalite, bpm = accords(instrumental, SR_SEP)
     source_accords = "détection automatique"
     if accords_fournis:
@@ -435,6 +443,24 @@ def mp3_vers_karaoke(
 
     (dossier / "lyrics.json").write_text(json.dumps(format_lyrics(synchro)), encoding="utf-8")  # JSON compact, comme les fichiers du stockage
     (dossier / "chord.json").write_text(json.dumps(segs, ensure_ascii=False), encoding="utf-8")
+    fichiers_tons: dict[int, Path] = {}
+    etat_tons = "désactivés"
+    if tons:
+        import tonalite
+
+        ok, raison = tonalite.disponible()
+        if ok:
+            journal("[5/5] Versions dans chaque ton (−6 … +6)…")
+            try:
+                fichiers_tons = tonalite.rendre_tons(pistes, dossier / "tons", journal=journal)
+                etat_tons = f"{len(fichiers_tons)} tons"
+            except Exception as e:  # le karaoké reste publiable sans : le lecteur retombe sur l'ancien décalage
+                etat_tons = f"échec : {e}"
+                journal(f"   !! versions par ton abandonnées : {e}")
+        else:
+            etat_tons = f"indisponibles : {raison}"
+            journal(f"[5/5] Versions par ton ignorées : {raison}")
+
     resultat = {
         "source": mp3.name,
         "duree_s": round(duree, 1),
@@ -442,6 +468,8 @@ def mp3_vers_karaoke(
         "bpm": str(bpm),
         "fichiers": {k: str(dossier / v) for k, v in
                      (("audio", "instrument.mp3"), ("voix", "vocal.mp3"), ("lyrics", "lyrics.json"), ("chord", "chord.json"))},
+        "tons": {str(n): str(c) for n, c in fichiers_tons.items()},
+        "etat_tons": etat_tons,
         "paroles": rapport,
         "accords": len(segs),
         "source_accords": source_accords,
@@ -470,12 +498,13 @@ def main() -> int:
     ap.add_argument("--sortie", help="dossier de résultat (par défaut : à côté du MP3)")
     ap.add_argument("--modele", default="htdemucs", help="modèle Demucs (htdemucs, htdemucs_ft plus fin mais 4x plus lent)")
     ap.add_argument("--langue", default="mg", help="langue pour la transcription automatique, si aucune parole n'est fournie")
+    ap.add_argument("--sans-tons", action="store_true", help="ne fabrique pas les versions dans chaque ton (plus rapide)")
     ap.add_argument("--refaire", action="store_true", help="retraiter même si lyrics.json existe déjà")
     a = ap.parse_args()
 
     entree = Path(a.entree)
     if entree.is_file():
-        mp3_vers_karaoke(entree, a.paroles, a.sortie, modele=a.modele, langue=a.langue)
+        mp3_vers_karaoke(entree, a.paroles, a.sortie, modele=a.modele, langue=a.langue, tons=not a.sans_tons)
         return 0
     echecs = 0
     for mp3 in _chansons(entree):
@@ -485,7 +514,7 @@ def main() -> int:
             continue
         print(f"\n=== {mp3.parent.name} / {mp3.name}")
         try:
-            mp3_vers_karaoke(mp3, None, dossier, modele=a.modele, langue=a.langue)
+            mp3_vers_karaoke(mp3, None, dossier, modele=a.modele, langue=a.langue, tons=not a.sans_tons)
         except Exception as e:  # une chanson en échec n'arrête pas le lot
             echecs += 1
             print(f"!! échec : {e}")

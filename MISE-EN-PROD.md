@@ -183,11 +183,11 @@ Dans `src/app/globals.css` : tout lien, bouton ou carte se soulève au survol (s
 
 ## Karaoké automatique
 
-Sur la fiche d'une chanson, « Créer le karaoké automatiquement » envoie la chanson complète dans le bucket, puis demande à GitHub Actions (workflow `karaoke.yml`) de faire le traitement avec `scripts/karaoke/`. Le programme renvoie l'instrumental, les paroles synchronisées et les accords ; le site les convertit, les chiffre et les rattache à la fiche, comme un dépôt fait à la main.
+Sur la fiche d'une chanson, « Créer le karaoké automatiquement » envoie la chanson complète dans le bucket, puis demande à GitHub Actions (workflow `karaoke.yml`) de faire le traitement avec `scripts/karaoke/`. Le programme renvoie l'instrumental, ses 12 versions dans les autres tons, les paroles synchronisées et les accords ; le site les convertit, les chiffre et les rattache à la fiche, comme un dépôt fait à la main.
 
 Réglages, une seule fois :
 
-0. Copier `scripts/karaoke/karaoke.workflow.yml` vers `.github/workflows/karaoke.yml` (dossier à créer), puis committer et pousser sur `main` : GitHub ne lance que les workflows présents sur la branche principale.
+0. Copier `scripts/karaoke/karaoke.workflow.yml` vers `.github/workflows/karaoke.yml` (dossier à créer), puis committer et pousser sur `main` : GitHub ne lance que les workflows présents sur la branche principale. **À refaire à chaque évolution de ce fichier** (depuis la 1.11.0 il installe ffmpeg avec Rubber Band pour les versions par ton).
 1. Choisir un secret d'au moins 24 caractères aléatoires (par exemple avec `openssl rand -hex 24`).
 2. GitHub → dépôt → Settings → Secrets and variables → Actions → New repository secret : `KARAOKE_WORKER_TOKEN` = ce secret.
 3. GitHub → Settings (du compte) → Developer settings → Fine-grained tokens : un jeton limité au dépôt, avec le droit « Contents : Read and write ».

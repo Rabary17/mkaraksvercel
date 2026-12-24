@@ -1,7 +1,8 @@
 import { type SongWithSocial, autoPostIfPublished } from "@/lib/facebook";
 import "server-only";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
+import type { ToneKind } from "@/lib/types";
 import { adminDb } from "@/lib/firebase-admin";
 import { ARTISTS, SONGS, patchCatalogueIndex, type ArtistDoc, type SongDoc } from "@/lib/catalogue";
 
@@ -173,6 +174,8 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   for (const k of ["audio", "lyrics", "chord"] as const) {
     if (input[k] !== undefined) next[k] = clean(input[k], 500);
   }
+  // Un autre instrumental rend caduques les versions décalées de l'ancien : elles seraient hors de la chanson.
+  if (next.audio !== current.audio) delete next.tones;
   next.jouable = Boolean(next.audio);
   next.modifiedAt = Date.now();
 
@@ -192,6 +195,16 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   const posted = await autoPostIfPublished(current, next).catch(() => null);
   if (posted) (next as SongWithSocial).social = { ...(next as SongWithSocial).social, facebook: posted };
   return next;
+}
+
+/** Rattache à la chanson l'instrumental pré-calculé dans un autre ton (fabriqué par le karaoké automatique). */
+export async function setSongTone(id: number, kind: ToneKind, path: string): Promise<void> {
+  const ref = adminDb.collection(SONGS).doc(String(id));
+  const snap = await ref.get();
+  if (!snap.exists) throw new Error("Chanson introuvable.");
+  const d = snap.data() as SongDoc;
+  await ref.update(new FieldPath("tones", kind), path, "modifiedAt", Date.now());
+  revalidateSong(d);
 }
 
 export async function deleteSong(id: number): Promise<void> {

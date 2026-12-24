@@ -2,7 +2,7 @@ import type { SongLite } from "@/lib/library-types";
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { adminDb } from "@/lib/firebase-admin";
-import type { Artist, Song, SongMedia } from "./types";
+import type { Artist, Song, SongMedia, ToneKind } from "./types";
 import { buildSearchIndex, type SearchIndex } from "./search-index";
 
 /**
@@ -42,6 +42,8 @@ export interface SongDoc {
   audio: string | null;
   lyrics: string | null;
   chord: string | null;
+  /** Instrumental dans les autres tons (tm1…tm6, tp1…tp6), fabriqué avec le karaoké automatique. */
+  tones?: Partial<Record<ToneKind, string>>;
   key: string | null;
   bpm: string | null;
   genre: string | null;
@@ -66,6 +68,7 @@ export function toSong(d: SongDoc, withLyrics = false): Song {
     key: d.key ?? null,
     bpm: d.bpm ?? null,
     genre: d.genre ?? null,
+    tones: d.tones ?? null,
   };
   return { id: d.id, slug: d.slug, title: d.title, lyricsHtml: withLyrics ? d.lyricsHtml : undefined, media };
 }

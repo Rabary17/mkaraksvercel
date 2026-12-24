@@ -4,7 +4,7 @@ import { getSongById } from "@/lib/catalogue";
 import { gcsGeneration } from "@/lib/gcs";
 import { deriveFileKey, encryptedObjectName, mediaVersion, safeObjectPath } from "@/lib/media-keys";
 import { env } from "@/lib/env";
-import { MEDIA_KINDS, type SongManifest } from "@/lib/types";
+import { MEDIA_KINDS, toneOf, type SongManifest } from "@/lib/types";
 
 /**
  * Remet au lecteur, pour un utilisateur connecté, les adresses /media et les clés AES des 3 fichiers.
@@ -30,6 +30,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const files = Object.fromEntries(entries.filter((e) => e !== null)) as SongManifest["files"];
   if (!files.audio) return NextResponse.json({ error: "no_audio" }, { status: 404 });
 
+  // Versions pré-calculées dans les autres tons. Pas de requête GCS ici (12 de plus par ouverture) : le nom du
+  // fichier contient déjà l'identifiant de la demande, il change à chaque nouvelle fabrication.
+  const tones: NonNullable<SongManifest["tones"]> = {};
+  for (const [kind, p] of Object.entries(song.media.tones ?? {})) {
+    const n = toneOf(kind);
+    const path = safeObjectPath(p);
+    if (n === null || !path) continue;
+    tones[String(n)] = { src: `/media/${id}/${kind}?v=${mediaVersion(path)}`, key: deriveFileKey(path).toString("base64") };
+  }
+
   const manifest: SongManifest = {
     songId: id,
     title: song.title,
@@ -37,6 +47,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     keyName: song.media.key,
     offlineUntil: Date.now() + env.offlineKeyDays * 86_400_000,
     files,
+    ...(Object.keys(tones).length ? { tones } : {}),
   };
   return NextResponse.json(manifest, { headers: { "Cache-Control": "private, no-store" } });
 }

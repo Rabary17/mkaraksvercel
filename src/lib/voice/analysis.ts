@@ -142,7 +142,9 @@ export function rankShifts(voice: VoiceResult, song: SongModel): ShiftChoice[] {
   return Array.from({ length: 12 }, (_, k) => {
     const back = rotate(voice.notes, k); // notes chantées, redescendues de k demi-tons
     const inScale = back.reduce((a, b, i) => a + b * diatonic[i], 0) / total;
-    const score = inScale * 2 + correlation(back, mode) + (song.chordTones ? 1.5 * correlation(back, song.chordTones) : 0);
-    return { shift: k > 5 ? k - 12 : k, score };
+    const shift = k > 5 ? k - 12 : k;
+    // À égalité de justesse, on préfère le plus petit déplacement : un grand écart abîme toujours un peu le son.
+    const score = inScale * 2 + correlation(back, mode) + (song.chordTones ? 1.5 * correlation(back, song.chordTones) : 0) - 0.02 * Math.abs(shift);
+    return { shift, score };
   }).sort((a, b) => b.score - a.score);
 }

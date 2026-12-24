@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from karaoke import mp3_vers_karaoke  # noqa: E402
+from tonalite import cle_ton  # noqa: E402
 
 SITE = os.environ.get("SITE_URL", "https://mkaraks.com").rstrip("/")
 TOKEN = os.environ.get("KARAOKE_WORKER_TOKEN", "")
@@ -45,7 +46,7 @@ def appel(job: str, corps: dict | None = None, delai: int = 120) -> dict:
 def envoyer(job: str, kind: str, fichier: Path) -> None:
     """Dépose un fichier dans le bucket puis demande au site de le publier sur la fiche."""
     session = appel(job, {"action": "upload", "kind": kind})
-    type_mime = "audio/mpeg" if kind == "audio" else "application/json"
+    type_mime = "application/json" if kind in ("lyrics", "chord") else ("audio/ogg" if fichier.suffix == ".ogg" else "audio/mpeg")
     req = urllib.request.Request(session["uploadUrl"], data=fichier.read_bytes(), method="PUT", headers={"Content-Type": type_mime})
     with urllib.request.urlopen(req, timeout=300) as r:
         if r.status >= 300:
@@ -71,6 +72,16 @@ def main() -> int:
             sortie = dossier / "sortie"
             for kind, nom in (("lyrics", "lyrics.json"), ("chord", "chord.json"), ("audio", "instrument.mp3")):
                 envoyer(job, kind, sortie / nom)
+            # Versions par ton : facultatives. Une version qui échoue n'empêche pas le karaoké d'être publié
+            # (le lecteur retombe alors sur l'ancien décalage en direct pour ce ton).
+            echecs_tons = []
+            for i, (n, fichier) in enumerate(sorted(r.get("tons", {}).items(), key=lambda kv: int(kv[0])), 1):
+                etape(f"Publication des tons ({i}/{len(r['tons'])})…")
+                try:
+                    envoyer(job, cle_ton(int(n)), Path(fichier))
+                except Exception as e:  # noqa: BLE001
+                    echecs_tons.append(int(n))
+                    print(f"   !! ton {n} non publié : {e}", flush=True)
         p = r["paroles"]
         appel(job, {
             "action": "done",
@@ -80,6 +91,8 @@ def main() -> int:
                 "key": r["key"], "bpm": r["bpm"], "mots": p["mots"], "confiance": p["confiance_moyenne"],
                 "aVerifier": [{"ligne": l["ligne"], "debut": l["debut"], "texte": l["texte"]} for l in p["lignes_a_verifier"][:20]],
                 "dureeS": r["traitement_s"],
+                "tons": len(r.get("tons", {})) - len(echecs_tons),
+                "tonsAbsents": echecs_tons,
             },
         })
         print("Karaoké publié.")

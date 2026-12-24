@@ -20,7 +20,7 @@ permissions:
 jobs:
   karaoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       JOB: ${{ github.event.client_payload.jobId || inputs.job }}
       SITE_URL: ${{ vars.SITE_URL || 'https://mkaraks.com' }}
@@ -39,6 +39,11 @@ jobs:
         with:
           path: ~/.cache/torch
           key: karaoke-modeles-v1
+      - name: ffmpeg (avec Rubber Band et Opus, pour les versions par ton)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -hide_banner -filters | grep -q rubberband
       - name: Installation
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0

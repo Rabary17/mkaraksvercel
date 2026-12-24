@@ -2,7 +2,7 @@
 import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { PitchShifter as PitchShifterT } from "soundtouchjs";
-import type { ChordSegment, LyricLine } from "@/lib/types";
+import type { ChordSegment, LyricLine, SongManifest } from "@/lib/types";
 import { decodeAudio, decryptJson, decryptMedia } from "@/lib/client/decrypt";
 import { getEncryptedFile, LoginRequiredError, resolveManifest } from "@/lib/client/offline";
 import { setResume } from "@/lib/client/prefs";
@@ -59,6 +59,7 @@ const BUFFER = 16384;
 const FADE_OUT = 0.3;
 const FADE_IN = 0.4;
 const FADE_QUICK = 0.18; // « rejouer » : fondu plus bref, on repart tout de suite
+const FADE_SWAP = 0.12; // changement de fichier au changement de ton
 const FADE_MARGIN_MS = 30;
 
 const PlayerCtx = createContext<PlayerState | null>(null);
@@ -75,6 +76,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const shifter = useRef<PitchShifterT | null>(null);
   const loadToken = useRef(0);
   const pitchRef = useRef(0);
+  // Versions pré-calculées par ton : fiche de la chanson en cours, ton déjà inclus dans le fichier qui joue
+  // (0 = le fichier d'origine), numéro du dernier changement demandé et minuteur de l'anti-rebond.
+  const manifestRef = useRef<SongManifest | null>(null);
+  const bufTone = useRef(0);
+  const swapSeq = useRef(0);
+  const swapTimer = useRef<number | null>(null);
   // Copies synchrones de l'état : les boutons peuvent être pressés deux fois dans le même rendu.
   const statusRef = useRef<Status>("idle");
   const indexRef = useRef(-1);
@@ -266,6 +273,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     () => () => {
       if (job.current) window.clearTimeout(job.current.timer);
       if (fadeInFallback.current !== null) window.clearTimeout(fadeInFallback.current);
+      if (swapTimer.current !== null) window.clearTimeout(swapTimer.current);
     },
     [],
   );
@@ -308,12 +316,117 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("online", flushPending);
   }, []);
 
+  /** Moteur de lecture d'un fichier décodé. `baked` : ton déjà inclus dans ce fichier (le reste est décalé en direct). */
+  const makeShifter = useCallback(
+    async (decoded: AudioBuffer, token: number, baked: number): Promise<PitchShifterT> => {
+      const { PitchShifter } = await import("soundtouchjs");
+      const ctx = audioCtx.current!;
+      const s = new PitchShifter(ctx, decoded, BUFFER, () => {
+        if (shifter.current !== s) return;
+        running.current = false;
+        frozen.current = s.duration;
+        setStatus("paused");
+        setEnded(token); // l'effet plus bas enchaîne sur le titre suivant
+      });
+      s.pitchSemitones = pitchRef.current - baked;
+      bufferSec.current = BUFFER / ctx.sampleRate;
+      s.on("play", (d) => {
+        if (shifter.current !== s) return;
+        anchor.current = { pos: d.timePlayed, at: performance.now() };
+        releaseFadeIn();
+      });
+      return s;
+    },
+    [releaseFadeIn, setStatus],
+  );
+
+  /**
+   * Met à la place du fichier qui joue la version fabriquée pour le ton demandé (ou l'original au ton 0),
+   * à la même position. Le son s'éteint en un clin d'œil, change de fichier, puis remonte.
+   * Sans version pour ce ton (chanson plus ancienne, ton absent), rien ne change : SoundTouch décale en direct.
+   */
+  const swapToTone = useCallback(async () => {
+    const manifest = manifestRef.current;
+    const ctx = audioCtx.current;
+    const target = pitchRef.current;
+    if (!manifest || !ctx || !shifter.current || target === bufTone.current) return;
+    const file = target === 0 ? manifest.files.audio : manifest.tones?.[String(target)];
+    if (!file) return;
+    const token = loadToken.current;
+    const seq = ++swapSeq.current;
+    const stale = () => token !== loadToken.current || seq !== swapSeq.current || pitchRef.current !== target;
+
+    let next: PitchShifterT;
+    try {
+      const decoded = await decodeAudio(ctx, await decryptMedia(await getEncryptedFile(file.src), file.key));
+      if (stale()) return;
+      next = await makeShifter(decoded, token, target);
+    } catch (e) {
+      console.warn("[ton] version fabriquée indisponible, décalage en direct conservé", e);
+      return;
+    }
+
+    let tries = 0;
+    const attempt = () => {
+      if (stale()) return;
+      const old = shifter.current;
+      if (!old) return;
+      // Une pause ou un changement de titre est en train de s'éteindre : on laisse cette action finir d'abord.
+      if (job.current && tries++ < 20) {
+        window.setTimeout(attempt, 150);
+        return;
+      }
+      const playing = statusRef.current === "playing";
+      const replace = () => {
+        if (stale() || shifter.current !== old) return;
+        if (job.current) {
+          // l'utilisateur a appuyé sur pause / suivant pendant le fondu : cette action reprend la main
+          if (tries++ < 20) window.setTimeout(attempt, 150);
+          return;
+        }
+        const pos = playing ? getTime() : frozen.current;
+        old.off();
+        old.disconnect();
+        next.percentagePlayed = Math.min(1, pos / next.duration);
+        shifter.current = next;
+        bufTone.current = target;
+        setDuration(next.duration);
+        resetClock(pos);
+        if (playing) {
+          running.current = true;
+          armFadeIn();
+          next.connect(gain.current!);
+        } else {
+          running.current = false;
+        }
+      };
+      if (playing) {
+        ramp(0, FADE_SWAP);
+        window.setTimeout(replace, FADE_SWAP * 1000 + FADE_MARGIN_MS);
+      } else replace();
+    };
+    attempt();
+  }, [makeShifter, getTime, resetClock, armFadeIn, ramp]);
+
+  /** Anti-rebond : on ne va chercher une version que lorsque le réglage du ton s'est arrêté de bouger. */
+  const scheduleToneSwap = useCallback(() => {
+    if (swapTimer.current !== null) window.clearTimeout(swapTimer.current);
+    swapTimer.current = window.setTimeout(() => {
+      swapTimer.current = null;
+      void swapToTone();
+    }, 350);
+  }, [swapToTone]);
+
   const load = useCallback(
     async (item: QueueItem, startAt = 0) => {
       const token = ++loadToken.current;
       heard.current = { token, sec: 0, sent: false };
       cancelJob();
       fadeInPending.current = false;
+      swapSeq.current++; // un changement de ton en attente ne vise plus ce titre
+      if (swapTimer.current !== null) window.clearTimeout(swapTimer.current);
+      swapTimer.current = null;
+      manifestRef.current = null;
       stopCurrent();
       setStatus("loading");
       setError(null);
@@ -339,8 +452,26 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const { audio, lyrics: lf, chord } = manifest.files;
         if (!audio) throw new Error("Pas d'audio pour ce titre.");
 
-        const [audioBuf, lyr, chd] = await Promise.all([
-          getEncryptedFile(audio.src).then((b) => decryptMedia(b, audio.key)),
+        manifestRef.current = manifest;
+
+        // Au ton voulu, on prend la version fabriquée à l'avance (son bien meilleur qu'un décalage en direct) ;
+        // sans elle, ou si elle ne se charge pas (hors ligne), on joue l'original et SoundTouch décale.
+        const wanted = pitchRef.current;
+        const toneFile = wanted !== 0 ? manifest.tones?.[String(wanted)] : undefined;
+        const fetchAudio = async (f: { src: string; key: string }) => decryptMedia(await getEncryptedFile(f.src), f.key);
+        const audioP = (async () => {
+          if (toneFile) {
+            try {
+              return { buf: await fetchAudio(toneFile), baked: wanted };
+            } catch (e) {
+              if (e instanceof LoginRequiredError) throw e;
+            }
+          }
+          return { buf: await fetchAudio(audio), baked: 0 };
+        })();
+
+        const [{ buf: audioBuf, baked }, lyr, chd] = await Promise.all([
+          audioP,
           lf ? getEncryptedFile(lf.src).then((b) => decryptJson<LyricLine[]>(b, lf.key)) : [],
           chord ? getEncryptedFile(chord.src).then((b) => decryptJson<ChordSegment[]>(b, chord.key)) : [],
         ]);
@@ -349,21 +480,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const decoded = await decodeAudio(audioCtx.current, audioBuf);
         if (token !== loadToken.current) return;
 
-        const { PitchShifter } = await import("soundtouchjs");
-        const s = new PitchShifter(audioCtx.current, decoded, 16384, () => {
-          if (shifter.current !== s) return;
-          running.current = false;
-          frozen.current = s.duration;
-          setStatus("paused");
-          setEnded(token); // l'effet plus bas enchaîne sur le titre suivant
-        });
-        s.pitchSemitones = pitchRef.current;
-        bufferSec.current = BUFFER / audioCtx.current.sampleRate;
-        s.on("play", (d) => {
-          if (shifter.current !== s) return;
-          anchor.current = { pos: d.timePlayed, at: performance.now() };
-          releaseFadeIn();
-        });
+        const s = await makeShifter(decoded, token, baked);
+        if (token !== loadToken.current) return;
+        bufTone.current = baked;
         shifter.current = s;
         setLyrics(lyr);
         setChords(chd);
@@ -376,6 +495,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         armFadeIn(); // chaque titre démarre en fondu
         s.connect(gain.current);
         setStatus("playing");
+        if (pitchRef.current !== baked) scheduleToneSwap(); // le ton a changé pendant le chargement
       } catch (e) {
         if (token !== loadToken.current) return;
         if (e instanceof LoginRequiredError) setStatus("login");
@@ -386,7 +506,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [stopCurrent, resetClock, cancelJob, armFadeIn, releaseFadeIn, setStatus],
+    [stopCurrent, resetClock, cancelJob, armFadeIn, makeShifter, scheduleToneSwap, setStatus],
   );
 
   // Enchaînement automatique à la fin d'un titre.
@@ -556,8 +676,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const v = Math.max(-6, Math.min(6, semitones));
     pitchRef.current = v;
     setPitchState(v);
-    if (shifter.current) shifter.current.pitchSemitones = v;
-  }, []);
+    // Réponse immédiate : SoundTouch décale ce qui manque entre le ton voulu et celui du fichier qui joue…
+    if (shifter.current) shifter.current.pitchSemitones = v - bufTone.current;
+    // …puis, dès que la version fabriquée pour ce ton est chargée, on la met à la place.
+    scheduleToneSwap();
+  }, [scheduleToneSwap]);
 
   return (
     <PlayerCtx.Provider

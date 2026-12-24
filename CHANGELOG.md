@@ -6,6 +6,14 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.11.0 — 24 décembre 2026
+
+- Nouveau : **le ton se change sans abîmer le son**. Pour chaque nouveau karaoké créé automatiquement, le programme de fabrication prépare maintenant l'instrumental dans les 12 tons (−6 à +6 demi-tons) avec la méthode « hybride » validée à l'écoute : la batterie n'est jamais décalée, la basse est replacée à la bonne octave, le reste est décalé avec Rubber Band. Chaque version est encodée en Opus 48 kbit/s. Au changement de ton, le lecteur joue directement la version du bon ton, à la même position, avec un fondu de 0,12 s ; l'ancien décalage en direct (SoundTouch) répond tout de suite, le temps que la version se charge (≈ 5 Mo, une seule fois par réglage, même si on appuie plusieurs fois sur + ou −).
+- Les karaokés existants et les titres dont une version manque ou ne se charge pas (hors ligne, par exemple) continuent de fonctionner comme avant, avec le décalage en direct. Les téléchargements hors ligne contiennent toujours le seul fichier d'origine.
+- Au back-office, le rapport d'un karaoké créé indique « Versions par ton : n/12 ». Une version qui échoue ne bloque pas la publication du karaoké. Remplacer l'audio d'une chanson supprime ses versions par ton (elles ne correspondraient plus).
+- Le réglage automatique du ton sur la voix préfère, à justesse égale, le plus petit décalage.
+- À faire côté dépôt : recopier `scripts/karaoke/karaoke.workflow.yml` vers `.github/workflows/karaoke.yml` (ffmpeg avec Rubber Band, durée maximale portée à 60 min). Option `--sans-tons` du programme pour sauter cette étape.
+
 ## 1.10.1 — 21 décembre 2026
 
 - Correctif : **sur mobile, le mini-lecteur chevauchait la page de connexion** (et d'inscription, de mot de passe oublié, la page d'autorisation des artistes et le back-office). Il était toujours posé au-dessus de la barre d'onglets, même sur les pages qui n'en ont pas. Il se place désormais contre le bas de l'écran quand il n'y a pas de barre d'onglets, et ces pages gardent une marge en bas pour que le dernier bouton reste accessible. Sur tablette et ordinateur, le mini-lecteur n'est plus décalé de barres latérales absentes, et la carte du panneau de gauche de la connexion remonte au-dessus de lui.

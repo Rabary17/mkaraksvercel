@@ -2,7 +2,7 @@ import { getUid } from "@/lib/firebase-session";
 import { getSongById } from "@/lib/catalogue";
 import { signGcsUrl } from "@/lib/gcs";
 import { encryptedObjectName, safeObjectPath } from "@/lib/media-keys";
-import { MEDIA_KINDS, type MediaKind } from "@/lib/types";
+import { MEDIA_KINDS, isToneKind, type MediaKind } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -16,12 +16,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { id: rawId, kind } = await params;
   const id = Number(rawId);
-  if (!Number.isInteger(id) || !MEDIA_KINDS.includes(kind as MediaKind)) {
+  const tone = isToneKind(kind) ? kind : null;
+  if (!Number.isInteger(id) || (!tone && !MEDIA_KINDS.includes(kind as MediaKind))) {
     return new Response("bad_request", { status: 400 });
   }
 
   const song = await getSongById(id);
-  const path = safeObjectPath(song?.media[kind as MediaKind]);
+  const path = safeObjectPath(tone ? song?.media.tones?.[tone] : song?.media[kind as MediaKind]);
   if (!path) return new Response("not_found", { status: 404 });
 
   const upstream = await fetch(signGcsUrl(encryptedObjectName(path), 60), { cache: "no-store" });

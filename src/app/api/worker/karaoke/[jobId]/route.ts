@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { updateSong } from "@/lib/admin-songs";
+import { setSongTone, updateSong } from "@/lib/admin-songs";
 import { gcsResumableSession, signGcsUrl, writerCreds } from "@/lib/gcs";
 import { dispatchJob, getJob, jobFolder, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX, processMedia } from "@/lib/media-pipeline";
-import { MEDIA_KINDS, type MediaKind } from "@/lib/types";
+import { MEDIA_KINDS, isToneKind, type MediaKind, type ToneKind } from "@/lib/types";
 
 /**
  * Côté « programme de traitement » (GitHub Actions, scripts/karaoke/worker.py).
@@ -47,7 +47,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const body = (await req.json().catch(() => ({}))) as {
     action?: "step" | "upload" | "attach" | "done" | "fail" | "claim" | "source-upload" | "source-ready";
     ext?: string;
-    kind?: MediaKind;
+    kind?: MediaKind | ToneKind;
     path?: string;
     step?: string;
     error?: string;
@@ -55,7 +55,8 @@ export async function POST(req: Request, ctx: Ctx) {
     bpm?: string;
     report?: KaraokeJob["report"];
   };
-  const kindOk = body.kind && MEDIA_KINDS.includes(body.kind);
+  const tone = body.kind && isToneKind(body.kind) ? body.kind : null; // instrumental déjà décalé (tm3, tp2…)
+  const kindOk = tone !== null || Boolean(body.kind && MEDIA_KINDS.includes(body.kind as MediaKind));
 
   try {
     switch (body.action) {
@@ -97,16 +98,20 @@ export async function POST(req: Request, ctx: Ctx) {
       case "upload": {
         if (!kindOk) break;
         const stamp = job.id.slice(job.id.indexOf("-") + 1);
-        const path = `${jobFolder(job)}${NAMES[body.kind!]}-${stamp}${EXT[body.kind!]}`;
-        const uploadUrl = await gcsResumableSession(`${SOURCE_PREFIX}${path}`, body.kind === "audio" ? "audio/mpeg" : "application/json", new URL(req.url).origin);
+        const kind = body.kind as MediaKind;
+        const path = tone ? `${jobFolder(job)}instrumental-${tone}-${stamp}.ogg` : `${jobFolder(job)}${NAMES[kind]}-${stamp}${EXT[kind]}`;
+        const mime = tone ? "audio/ogg" : kind === "audio" ? "audio/mpeg" : "application/json";
+        const uploadUrl = await gcsResumableSession(`${SOURCE_PREFIX}${path}`, mime, new URL(req.url).origin);
         return NextResponse.json({ uploadUrl, path });
       }
 
       case "attach": {
         const path = safeObjectPath(body.path);
         if (!kindOk || !path || !path.startsWith(jobFolder(job))) break;
-        const result = await processMedia(body.kind!, path); // conversion + chiffrement, comme un dépôt à la main
-        await updateSong(job.songId, { [body.kind!]: path });
+        // conversion + chiffrement, comme un dépôt à la main (un ton arrive déjà en Opus : il est chiffré tel quel)
+        const result = await processMedia(tone ? "audio" : (body.kind as MediaKind), path);
+        if (tone) await setSongTone(job.songId, tone, path);
+        else await updateSong(job.songId, { [body.kind as MediaKind]: path });
         return NextResponse.json({ ok: true, result });
       }
 

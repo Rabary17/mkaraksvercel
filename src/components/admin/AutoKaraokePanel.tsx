@@ -11,7 +11,7 @@ interface Job {
   error?: string;
   createdAt: number;
   updatedAt: number;
-  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number };
+  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[] };
 }
 
 function put(url: string, file: File, onProgress: (p: number) => void) {
@@ -180,6 +180,12 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
       {job?.status === "done" && job.report && (
         <Notice kind="ok">
           Karaoké créé le {fmtDate(job.updatedAt)} : {job.report.key}, {job.report.bpm} BPM, {job.report.mots} mots calés.
+          {job.report.tons !== undefined && (
+            <span className="block text-sm font-normal">
+              Versions par ton : {job.report.tons}/12
+              {job.report.tonsAbsents?.length ? ` (manquent : ${job.report.tonsAbsents.map((n) => (n > 0 ? `+${n}` : n)).join(", ")})` : ""}.
+            </span>
+          )}
           {job.report.aVerifier?.length ? (
             <span className="mt-1 block text-sm font-normal">
               À écouter en priorité : {job.report.aVerifier.slice(0, 8).map((l) => `${mmss(l.debut)} « ${l.texte.slice(0, 30)} »`).join(" · ")}

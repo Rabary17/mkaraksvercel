@@ -43,6 +43,16 @@ chanté trois fois doit apparaître trois fois). Les titres de section (« Refra
 « (x2) ») sont ignorés. Sans texte, le script tente une transcription automatique
 (`pip install faster-whisper`), mais en malgache le résultat est inutilisable : fournissez le texte.
 
+## Versions dans chaque ton
+
+Après les accords, le programme fabrique l'instrumental dans les 12 tons (−6 … +6) : `tons/instrument-tm3.ogg` (−3),
+`instrument-tp2.ogg` (+2)… en Opus 48 kbit/s (`tonalite.py`). Méthode « hybride » : batterie jamais décalée, basse décalée
+de ce qui ramène sa note de base dans 41–165 Hz (à l'octave près), autres instruments décalés avec Rubber Band (filtre
+`rubberband` de ffmpeg). Il faut un ffmpeg qui contient ce filtre et l'encodeur Opus (sous Ubuntu : `apt-get install ffmpeg` ;
+sous Windows : `winget install Gyan.FFmpeg`) ; sinon l'étape est ignorée avec un message et le karaoké est produit sans.
+`--sans-tons` saute l'étape. Compter environ 5 minutes de plus par chanson sur un ordinateur sans carte graphique.
+Rubber Band est sous licence GPL : il ne sert que sur la machine de fabrication, jamais dans le navigateur.
+
 ## Durée et qualité
 
 Environ 4 minutes par chanson sur un ordinateur sans carte graphique (2 cœurs), quelques

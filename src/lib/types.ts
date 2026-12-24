@@ -1,6 +1,27 @@
 export type MediaKind = "audio" | "lyrics" | "chord";
 export const MEDIA_KINDS: MediaKind[] = ["audio", "lyrics", "chord"];
 
+/**
+ * Versions pré-calculées de l'instrumental dans un autre ton (−6 … +6 demi-tons, méthode « hybride » de
+ * scripts/karaoke/tonalite.py). Dans la fiche et dans l'URL /media, un ton s'écrit tm3 (−3) ou tp2 (+2) :
+ * un nom de champ Firestore ne peut pas contenir de « - ».
+ */
+export const TONE_MAX = 6;
+export type ToneKind = `t${"m" | "p"}${1 | 2 | 3 | 4 | 5 | 6}`;
+const TONE_KIND = /^t([mp])([1-6])$/;
+export function isToneKind(kind: string): kind is ToneKind {
+  return TONE_KIND.test(kind);
+}
+/** "tm3" → −3 ; null si ce n'est pas un nom de ton. */
+export function toneOf(kind: string): number | null {
+  const m = TONE_KIND.exec(kind);
+  return m ? (m[1] === "m" ? -1 : 1) * Number(m[2]) : null;
+}
+export function toneKind(semitones: number): ToneKind | null {
+  if (!Number.isInteger(semitones) || semitones === 0 || Math.abs(semitones) > TONE_MAX) return null;
+  return `t${semitones < 0 ? "m" : "p"}${Math.abs(semitones)}` as ToneKind;
+}
+
 export interface Artist {
   id: number;
   slug: string;
@@ -17,6 +38,8 @@ export interface SongMedia {
   key: string | null; // tonalité, ex. "D Major"
   bpm: string | null; // get_post_meta renvoie une chaîne, ex. "85"
   genre: string | null; // casse non normalisée côté WordPress : "folk", "Reggae"
+  /** Instrumental déjà décalé : { tm3: chemin, tp2: chemin… } (absent : seul le décalage en direct existe). */
+  tones?: Partial<Record<ToneKind, string>> | null;
 }
 
 export interface Song {
@@ -54,6 +77,8 @@ export interface SongManifest {
   /** Date (ms) jusqu'à laquelle les clés peuvent servir hors ligne. */
   offlineUntil: number;
   files: Partial<Record<MediaKind, { src: string; key: string }>>;
+  /** Versions pré-calculées de l'instrumental, par nombre de demi-tons ("-3", "2") ; absent : décalage en direct. */
+  tones?: Record<string, { src: string; key: string }>;
 }
 
 export interface SessionUser {

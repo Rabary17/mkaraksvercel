@@ -33,6 +33,11 @@ async function ffmpegBinary(): Promise<string | null> {
   }
 }
 
+/** Fichier Ogg dont le premier paquet est « OpusHead ». */
+export function isOpusOgg(b: Buffer): boolean {
+  return b.length > 64 && b.toString("latin1", 0, 4) === "OggS" && b.toString("latin1", 28, 36) === "OpusHead";
+}
+
 function toOpus(bin: string, input: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const ff = spawn(
@@ -104,7 +109,11 @@ export async function processMedia(kind: MediaKind, path: string): Promise<Proce
   let format: string;
   if (kind === "audio") {
     const bin = await ffmpegBinary();
-    if (bin) {
+    if (isOpusOgg(original)) {
+      // Déjà en Opus (versions par ton fabriquées par le karaoké automatique) : ré-encoder ajouterait une perte.
+      body = original;
+      format = "opus (inchangé)";
+    } else if (bin) {
       try {
         body = await toOpus(bin, original);
         format = "opus 48k";
