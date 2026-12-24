@@ -45,6 +45,7 @@ function htmlToText(html: string) {
   return (el.textContent ?? "").trim();
 }
 
+const INSTRUMENTS_FR: Record<string, string> = { voice: "voix", guitar: "guitare", piano: "piano", bass: "basse", drums: "batterie", other: "autres", erreur: "erreur" };
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /**
@@ -96,6 +97,13 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
     const t = setInterval(() => void refresh(), 15_000);
     return () => clearInterval(t);
   }, [running, refresh]);
+
+  // Réglé sur « Mon ordinateur » : on surveille l'arrivée du programme (pastille en ligne / hors ligne).
+  useEffect(() => {
+    if (runner !== "pc" || running) return;
+    const t = setInterval(() => void refresh(), 20_000);
+    return () => clearInterval(t);
+  }, [runner, running, refresh]);
 
   // À la fin d'un traitement suivi ici, on recharge la fiche (fichiers, tonalité, BPM).
   useEffect(() => {
@@ -279,7 +287,7 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
           )}
           {job.report.instruments && Object.keys(job.report.instruments).length > 0 && (
             <span className="block text-sm font-normal">
-              Notes (mode musicien) : {Object.entries(job.report.instruments).map(([k, v]) => `${k} ${v}`).join(" · ")}.
+              Notes (mode musicien) : {Object.entries(job.report.instruments).map(([k, v]) => `${INSTRUMENTS_FR[k] ?? k} ${v}`).join(" · ")}.
             </span>
           )}
           {job.report.aVerifier?.length ? (

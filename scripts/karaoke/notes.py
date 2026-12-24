@@ -71,6 +71,9 @@ def _mono(y: np.ndarray, fmin: float, fmax: float, attaques: bool = False) -> li
 
 
 def basic_pitch_disponible() -> bool:
+    import logging
+
+    logging.getLogger().setLevel(logging.ERROR)  # Basic Pitch signale à l'import les moteurs facultatifs absents : sans intérêt ici
     try:
         import basic_pitch.inference  # noqa: F401
 

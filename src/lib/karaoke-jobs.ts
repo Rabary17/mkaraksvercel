@@ -60,6 +60,9 @@ export interface KaraokeJob {
   dispatched: boolean;
   /** Où le traitement se fait : sur l'ordinateur de l'administrateur ou sur GitHub (absent : GitHub). */
   runner?: Runner;
+  /** Ordinateur qui a pris la demande (traitement local) et nombre de prises : sert à reprendre après une interruption. */
+  claimedBy?: string;
+  attempts?: number;
   by: string;
   createdAt: number;
   updatedAt: number;
@@ -119,6 +122,33 @@ export async function pendingLocalJobs(): Promise<KaraokeJob[]> {
     .map((d) => d.data() as KaraokeJob)
     .filter((j) => j.runner === "pc" && j.sourcePath)
     .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+const MAX_ATTEMPTS = 3;
+
+/** Le programme d'un ordinateur prend une demande en attente. Faux si elle n'attend plus (prise ailleurs, annulée). */
+export async function claimLocalJob(id: string, agent: string): Promise<boolean> {
+  const ref = adminDb.collection(JOBS).doc(id);
+  return adminDb.runTransaction(async (tx) => {
+    const job = (await tx.get(ref)).data() as KaraokeJob | undefined;
+    if (!job || job.status !== "queued" || job.runner !== "pc") return false;
+    tx.set(ref, { status: "processing", claimedBy: agent, attempts: (job.attempts ?? 0) + 1, step: "Téléchargement de la chanson", error: "", updatedAt: Date.now() }, { merge: true });
+    return true;
+  });
+}
+
+/**
+ * Le programme d'un ordinateur se dit libre alors qu'une demande qu'il avait prise est encore « en cours » :
+ * il a été fermé en plein traitement. La demande repart du début, trois fois au plus.
+ */
+export async function requeueInterrupted(agent: string): Promise<void> {
+  const snap = await adminDb.collection(JOBS).where("status", "==", "processing").get();
+  for (const d of snap.docs) {
+    const job = d.data() as KaraokeJob;
+    if (job.runner !== "pc" || job.claimedBy !== agent) continue;
+    if ((job.attempts ?? 0) >= MAX_ATTEMPTS) await patchJob(job.id, { status: "failed", error: `Traitement interrompu ${MAX_ATTEMPTS} fois sur l'ordinateur (fenêtre fermée, mise en veille ?). Relance la demande.` });
+    else await patchJob(job.id, { status: "queued", step: "Reprise après interruption : en attente du programme sur l'ordinateur" });
+  }
 }
 
 /** Fait partir le traitement d'une demande prête : réveil de GitHub, ou simple attente du programme de l'ordinateur. */

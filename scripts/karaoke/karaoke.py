@@ -445,19 +445,21 @@ def mp3_vers_karaoke(
         segs, source_accords = accords_fournis, "fournis"
 
     # Décompte de batteur : devant l'instrumental, donc tout le reste est reculé de sa durée.
-    avant, d_decompte, infos_decompte = None, 0.0, {"actif": False}
+    finition, d_decompte, infos_decompte = None, 0.0, {"actif": False}
+    mp3_instru, mp3_voix = instrumental, voix
     if decompte:
         import decompte as dc
 
-        avant, d_decompte, infos_decompte = dc.fabriquer(instrumental, SR_SEP, float(bpm))
+        clics, d_decompte, infos_decompte = dc.fabriquer(instrumental, mix, SR_SEP, float(bpm))
+        finition = lambda audio: dc.appliquer(clics, d_decompte, audio, SR_SEP)  # noqa: E731
+        mp3_instru = finition(instrumental)
+        mp3_voix = dc.appliquer(clics, d_decompte, voix, SR_SEP, avec_clics=False)
         infos_decompte["actif"] = True
         synchro = dc.decaler_paroles(synchro, d_decompte)
         segs = dc.decaler_accords(segs, d_decompte)
         for l in rapport["lignes_a_verifier"]:
             l["debut"] = round(l["debut"] + d_decompte, 2)
-        journal(f"   décompte de {d_decompte:.1f} s (pulsation {'sûre' if infos_decompte['pulsation_sure'] else 'incertaine'})")
-    mp3_instru = instrumental if avant is None else dc.coller(avant, instrumental)
-    mp3_voix = voix if avant is None else dc.coller(np.zeros_like(avant), voix)
+        journal(f"   décompte : {d_decompte:.1f} s ajoutées devant (pulsation {'sûre' if infos_decompte['pulsation_sure'] else 'incertaine'})")
     ecrire_mp3(dossier / "instrument.mp3", mp3_instru, SR_SEP)
     ecrire_mp3(dossier / "vocal.mp3", mp3_voix, SR_SEP)
 
@@ -472,7 +474,7 @@ def mp3_vers_karaoke(
         if ok:
             journal("[5/6] Versions dans chaque ton (−8 … +8)…")
             try:
-                fichiers_tons = tl.rendre_tons(pistes, dossier / "tons", journal=journal, avant=avant)
+                fichiers_tons = tl.rendre_tons(pistes, dossier / "tons", journal=journal, finition=finition)
                 etat_tons = f"{len(fichiers_tons)} tons"
             except Exception as e:  # le karaoké reste publiable sans : le lecteur retombe sur l'ancien décalage
                 etat_tons = f"échec : {e}"

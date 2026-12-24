@@ -136,9 +136,12 @@ export function MusicianView({ notes, chords, pitch, getTime, loading }: Props) 
           const y = yOf(m);
           ctx.globalAlpha = s + d < t ? 0.3 : 1;
           ctx.fillStyle = on ? "#ffd23f" : "#ff4d8d";
-          ctx.beginPath();
-          ctx.roundRect(x, y + 1, bw, Math.max(3, rowH - 2), Math.min(6, rowH / 2));
-          ctx.fill();
+          const bh = Math.max(3, rowH - 2);
+          if (ctx.roundRect) {
+            ctx.beginPath();
+            ctx.roundRect(x, y + 1, bw, bh, Math.min(6, rowH / 2));
+            ctx.fill();
+          } else ctx.fillRect(x, y + 1, bw, bh); // navigateurs anciens (certaines TV)
           if (bw > 26 && rowH >= 9) {
             ctx.fillStyle = on ? "#1b1b2f" : "#fff";
             ctx.fillText(noteName(m + pitch), x + 5, y + rowH / 2 + 0.5);

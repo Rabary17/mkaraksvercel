@@ -3,7 +3,7 @@
 Registre des grands chantiers. À mettre à jour à la fin de chaque travail.
 **Règle : à chaque fin de travaux, rappeler l'état du chantier TV (chantier C).**
 
-Dernière mise à jour : 24 décembre 2026 (version 1.14.0).
+Dernière mise à jour : 24 décembre 2026 (version 1.14.1).
 
 ## Déjà livré (voir CHANGELOG.md pour le détail)
 
@@ -35,7 +35,7 @@ Phases :
 
 Point technique à trancher en phase 0 : décoder plusieurs pistes en même temps coûte de la mémoire (≈ 85 Mo par piste de 4 min décodée), ce qui est une limite des appareils et non de la bande passante.
 
-**Livré en 1.14.0 (24 déc. 2026) — traitement sur l'ordinateur de l'administrateur** : choix « Mon ordinateur / GitHub » au back-office, programme `scripts/karaoke/agent.py` (+ `agent.bat`) qui fait toute la chaîne, état en ligne / hors ligne affiché, bascule d'une demande vers GitHub. À essayer sur le vrai PC ; pas de reprise d'un traitement interrompu ; pas de démarrage automatique avec Windows.
+**Livré en 1.14.0 (24 déc. 2026) — traitement sur l'ordinateur de l'administrateur** : choix « Mon ordinateur / GitHub » au back-office, programme `scripts/karaoke/agent.py` (+ `agent.bat`) qui fait toute la chaîne, état en ligne / hors ligne affiché, bascule d'une demande vers GitHub. À essayer sur le vrai PC ; reprise automatique d'un traitement interrompu depuis la 1.14.1 ; pas de démarrage automatique avec Windows.
 
 ## B. Mode musicien (EN COURS — première version livrée en 1.13.0)
 

@@ -6,6 +6,18 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.14.1 — 24 décembre 2026
+
+Relecture complète des nouveautés 1.11 à 1.14 ; corrections :
+
+- **Workflow GitHub** : l'étape qui vérifie ffmpeg pouvait échouer à tort (`grep -q` fermait le tuyau, erreur avec `pipefail`) ; le modèle à 6 sources est maintenant gardé en cache. **Recopier encore** `scripts/karaoke/karaoke.workflow.yml` vers `.github/workflows/karaoke.yml`.
+- **Décompte** : il se place maintenant juste avant le premier son du morceau complet (voix comprise). Si le fichier commence par un silence, les claquements sont posés dans ce silence au lieu d'être suivis d'un blanc, et seule la durée manquante est ajoutée devant. La recherche du tempo tolère ±5 % (au lieu de ±3 %) ; le test « pulsation sûre » est plus strict (du bruit sans rythme passait pour sûr).
+- **Traitement (GitHub et ordinateur)** : une coupure de réseau ou une erreur passagère du site ne fait plus échouer un traitement de 40 minutes (requêtes rejouées, envoi de l'avancement sans conséquence s'il échoue, dépôt des fichiers rejoué avec une nouvelle session). Les notes étaient envoyées avec un type de fichier « audio ».
+- **Traitement sur l'ordinateur** : une demande ne peut plus être prise par deux ordinateurs ; si le programme est fermé en plein traitement, il **reprend la demande depuis le début** à son prochain lancement (trois essais au plus, puis échec expliqué). La pastille « en ligne » de la fiche se rafraîchit toute seule. Les messages d'installation sans intérêt de Basic Pitch ne s'affichent plus.
+- **Lecteur** : pour un ton sans version fabriquée, le lecteur prend toujours la version la plus proche et décale le reste en direct (avant, cela dépendait du ton précédent : passer de 0 à +8 sur une chanson fabriquée jusqu'à +6 décalait l'original de +8).
+- **Hors ligne** : supprimer un téléchargement supprime aussi le fichier des notes.
+- **Mode musicien** : repli d'affichage pour les navigateurs sans `roundRect` (anciennes TV) ; noms des instruments en français dans le rapport du back-office.
+
 ## 1.14.0 — 24 décembre 2026
 
 - Nouveau : **le traitement des karaokés peut se faire sur l'ordinateur de l'administrateur**, piloté depuis le back-office. Sur la fiche d'une chanson, « Créer le karaoké automatiquement » a un choix **Traitement sur : Mon ordinateur / GitHub** (réglage commun, valable pour les demandes suivantes) et indique si le programme de l'ordinateur est en ligne, occupé, ou incapable de traiter. Avec « Mon ordinateur », la demande attend le programme `scripts/karaoke/agent.py` (double-clic sur `agent.bat`), qui fait toute la chaîne : téléchargement YouTube, voix retirée, paroles calées, accords, décompte, 16 tons, notes des instruments, publication sur la fiche. Les étapes s'affichent sur la fiche comme avant.

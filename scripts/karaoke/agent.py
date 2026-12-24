@@ -12,7 +12,8 @@ Programme de l'ordinateur de l'administrateur. À laisser ouvert : il fait TOUT 
 
 Le plus simple : double-clic sur agent.bat, qui installe ce qu'il faut puis lance ce programme.
 Réglages : fichier « .agent.env » à côté (KARAOKE_WORKER_TOKEN=…, SITE_URL=https://mkaraks.com).
-Le back-office affiche si ce programme est en ligne. Ordinateur éteint : les demandes attendent, ou peuvent être
+Le back-office affiche si ce programme est en ligne. Fermé en plein traitement, il reprend la demande depuis le début
+à son prochain lancement (trois essais au plus). Ordinateur éteint : les demandes attendent, ou peuvent être
 envoyées à GitHub depuis la fiche. Utilise seulement des chansons dont tu as le droit de te servir.
 """
 from __future__ import annotations
@@ -128,10 +129,11 @@ def main() -> int:
                     occupe.set()
                     debut = time.time()
                     try:
-                        code = worker.executer(d["id"])
+                        code = worker.executer(d["id"], prise_par=NOM)
                     finally:
                         occupe.clear()
-                    print(f"  {'✔ publié' if code == 0 else '✘ échec (détail sur la fiche)'} en {round((time.time() - debut) / 60)} min")
+                    if code != 3:
+                        print(f"  {'✔ publié' if code == 0 else '✘ échec (détail sur la fiche)'} en {round((time.time() - debut) / 60)} min")
             if a.once and rien:
                 print("Rien en attente.")
                 return 0

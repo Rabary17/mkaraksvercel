@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { setSongNotes, setSongTone, updateSong } from "@/lib/admin-songs";
 import { gcsResumableSession, signGcsUrl, writerCreds } from "@/lib/gcs";
-import { getJob, jobFolder, launchJob, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
+import { claimLocalJob, getJob, jobFolder, launchJob, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX, processMedia, processNotes } from "@/lib/media-pipeline";
 import { MEDIA_KINDS, isToneKind, type MediaKind, type ToneKind } from "@/lib/types";
@@ -30,7 +30,11 @@ export async function GET(req: Request, ctx: Ctx) {
   if (job instanceof NextResponse) return job;
   if (job.status === "done") return NextResponse.json({ error: "Demande déjà terminée." }, { status: 409 });
   if (!job.sourcePath) return NextResponse.json({ error: "La chanson n'est pas encore téléchargée." }, { status: 409 });
-  await patchJob(job.id, { status: "processing", step: "Téléchargement de la chanson", error: "" });
+  // Programme d'un ordinateur (`?claim=<nom>`) : il ne prend qu'une demande qui l'attend encore.
+  const claim = new URL(req.url).searchParams.get("claim")?.slice(0, 60);
+  if (claim) {
+    if (!(await claimLocalJob(job.id, claim))) return NextResponse.json({ error: "Demande déjà prise ou annulée." }, { status: 409 });
+  } else await patchJob(job.id, { status: "processing", step: "Téléchargement de la chanson", error: "" });
   return NextResponse.json({
     id: job.id,
     songId: job.songId,

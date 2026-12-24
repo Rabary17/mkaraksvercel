@@ -19,6 +19,7 @@ Rubber Band n'est livré dans le navigateur.
 """
 from __future__ import annotations
 
+import functools
 import subprocess
 import shutil
 import tempfile
@@ -43,6 +44,7 @@ def cle_ton(n: int) -> str:
     return f"tm{-n}" if n < 0 else f"tp{n}"
 
 
+@functools.lru_cache(maxsize=None)
 def _ffmpeg(filtre: str | None = None) -> str:
     """Un ffmpeg qui contient (si demandé) le filtre voulu."""
     candidats = [shutil.which("ffmpeg")]
@@ -159,9 +161,9 @@ def rendre_ton(pistes: dict[str, np.ndarray], n: int, f0: float | None) -> np.nd
 
 
 def rendre_tons(pistes: dict[str, np.ndarray], dossier: Path, *, tons=TONS, journal=print, ouvriers: int = 2,
-                avant: np.ndarray | None = None) -> dict[int, Path]:
+                finition=None) -> dict[int, Path]:
     """Fabrique et écrit `dossier/instrument-<ton>.ogg` pour chaque ton. pistes : drums, bass, other, (vocals).
-    avant : début à coller devant chaque version (le décompte), le même pour tous les tons."""
+    finition : fonction appliquée à chaque version avant l'encodage (le décompte, le même pour tous les tons)."""
     dossier.mkdir(parents=True, exist_ok=True)
     f0 = hauteur_mediane(pistes["bass"]) if "bass" in pistes else None
     journal(f"   basse : {f'{f0:.0f} Hz' if f0 else 'non mesurable'}")
@@ -170,7 +172,7 @@ def rendre_tons(pistes: dict[str, np.ndarray], dossier: Path, *, tons=TONS, jour
     def un(n: int) -> tuple[int, Path]:
         chemin = dossier / f"instrument-{cle_ton(n)}.ogg"
         audio = rendre_ton(pistes, n, f0)
-        encoder_opus(audio if avant is None else np.concatenate([avant, audio], axis=1), chemin)
+        encoder_opus(finition(audio) if finition else audio, chemin)
         return n, chemin
 
     with ThreadPoolExecutor(max_workers=ouvriers) as pool:

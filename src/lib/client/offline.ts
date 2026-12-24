@@ -95,7 +95,7 @@ export async function removeDownload(songId: number) {
   const m = await d.get("songs", songId);
   if (!m) return;
   const cache = await caches.open(MEDIA_CACHE);
-  await Promise.all(Object.values(m.files).map((f) => f && cache.delete(cacheKey(f.src))));
+  await Promise.all([...Object.values(m.files), m.notes].map((f) => f && cache.delete(cacheKey(f.src))));
   await d.delete("songs", songId);
   notifyLibrary();
 }

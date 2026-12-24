@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { agentHeartbeat, getKaraokeSettings, pendingLocalJobs, pendingYoutubeJobs, workerAllowed } from "@/lib/karaoke-jobs";
+import { agentHeartbeat, getKaraokeSettings, pendingLocalJobs, pendingYoutubeJobs, requeueInterrupted, workerAllowed } from "@/lib/karaoke-jobs";
 
 /**
  * Programme de l'ordinateur (scripts/karaoke/agent.py, ou l'ancien youtube_agent.py) :
@@ -16,6 +16,9 @@ export async function GET(req: Request) {
   const capable = q.get("capable") === "1";
   const settings = await getKaraokeSettings();
   if (name) await agentHeartbeat(settings, { name, busy: q.get("busy") === "1", capable }).catch(() => {});
+  const busy = q.get("busy") === "1";
+  // Libre, mais une de ses demandes est restée « en cours » : le programme a été fermé en plein traitement.
+  if (name && capable && !busy) await requeueInterrupted(name).catch((e) => console.error("[worker/karaoke] reprise", e));
   const [jobs, local] = await Promise.all([pendingYoutubeJobs(), name && capable ? pendingLocalJobs() : Promise.resolve([])]);
   return NextResponse.json({
     runner: settings.runner,

@@ -64,6 +64,21 @@ const FADE_QUICK = 0.18; // « rejouer » : fondu plus bref, on repart tout de s
 const FADE_SWAP = 0.12; // changement de fichier au changement de ton
 const FADE_MARGIN_MS = 30;
 
+/**
+ * Fichier à jouer pour un ton demandé : la version fabriquée la plus proche (0 = l'original, toujours présent).
+ * Le peu qui manque est décalé en direct : +8 sur une chanson fabriquée de −6 à +6 joue la version +6, décalée de +2.
+ */
+function bestBase(manifest: SongManifest, target: number): number {
+  let best = 0;
+  for (const k of Object.keys(manifest.tones ?? {})) {
+    const n = Number(k);
+    if (!Number.isInteger(n)) continue;
+    const d = Math.abs(target - n) - Math.abs(target - best);
+    if (d < 0 || (d === 0 && Math.abs(n) < Math.abs(best))) best = n;
+  }
+  return best;
+}
+
 const PlayerCtx = createContext<PlayerState | null>(null);
 
 export function usePlayer() {
@@ -352,8 +367,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const manifest = manifestRef.current;
     const ctx = audioCtx.current;
     const target = pitchRef.current;
-    if (!manifest || !ctx || !shifter.current || target === bufTone.current) return;
-    const file = target === 0 ? manifest.files.audio : manifest.tones?.[String(target)];
+    if (!manifest || !ctx || !shifter.current) return;
+    const base = bestBase(manifest, target);
+    if (base === bufTone.current) return; // le meilleur fichier joue déjà (le reste est décalé en direct)
+    const file = base === 0 ? manifest.files.audio : manifest.tones?.[String(base)];
     if (!file) return;
     const token = loadToken.current;
     const seq = ++swapSeq.current;
@@ -363,7 +380,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     try {
       const decoded = await decodeAudio(ctx, await decryptMedia(await getEncryptedFile(file.src), file.key));
       if (stale()) return;
-      next = await makeShifter(decoded, token, target);
+      next = await makeShifter(decoded, token, base);
     } catch (e) {
       console.warn("[ton] version fabriquée indisponible, décalage en direct conservé", e);
       return;
@@ -392,7 +409,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         old.disconnect();
         next.percentagePlayed = Math.min(1, pos / next.duration);
         shifter.current = next;
-        bufTone.current = target;
+        bufTone.current = base;
         setDuration(next.duration);
         resetClock(pos);
         if (playing) {
@@ -461,12 +478,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         // Au ton voulu, on prend la version fabriquée à l'avance (son bien meilleur qu'un décalage en direct) ;
         // sans elle, ou si elle ne se charge pas (hors ligne), on joue l'original et SoundTouch décale.
         const wanted = pitchRef.current;
-        const toneFile = wanted !== 0 ? manifest.tones?.[String(wanted)] : undefined;
+        const base = bestBase(manifest, wanted);
+        const toneFile = base !== 0 ? manifest.tones?.[String(base)] : undefined;
         const fetchAudio = async (f: { src: string; key: string }) => decryptMedia(await getEncryptedFile(f.src), f.key);
         const audioP = (async () => {
           if (toneFile) {
             try {
-              return { buf: await fetchAudio(toneFile), baked: wanted };
+              return { buf: await fetchAudio(toneFile), baked: base };
             } catch (e) {
               if (e instanceof LoginRequiredError) throw e;
             }
@@ -509,7 +527,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         armFadeIn(); // chaque titre démarre en fondu
         s.connect(gain.current);
         setStatus("playing");
-        if (pitchRef.current !== baked) scheduleToneSwap(); // le ton a changé pendant le chargement
+        if (bestBase(manifest, pitchRef.current) !== baked) scheduleToneSwap(); // le ton a changé pendant le chargement
       } catch (e) {
         if (token !== loadToken.current) return;
         if (e instanceof LoginRequiredError) setStatus("login");
