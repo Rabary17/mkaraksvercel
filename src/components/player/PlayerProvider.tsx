@@ -2,7 +2,7 @@
 import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { PitchShifter as PitchShifterT } from "soundtouchjs";
-import { TONE_MAX, type ChordSegment, type LyricLine, type SongManifest } from "@/lib/types";
+import { TONE_MAX, type ChordSegment, type LyricLine, type SongManifest, type SongNotes } from "@/lib/types";
 import { decodeAudio, decryptJson, decryptMedia } from "@/lib/client/decrypt";
 import { getEncryptedFile, LoginRequiredError, resolveManifest } from "@/lib/client/offline";
 import { setResume } from "@/lib/client/prefs";
@@ -30,6 +30,8 @@ interface PlayerState {
   keyName: string | null;
   lyrics: LyricLine[];
   chords: ChordSegment[];
+  /** Notes de chaque instrument (mode musicien) ; null si le titre n'en a pas. */
+  notes: SongNotes | null;
   expanded: boolean;
   setExpanded: (v: boolean) => void;
   play: (item: QueueItem, opts?: { queue?: QueueItem[]; startAt?: number }) => Promise<void>;
@@ -169,6 +171,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [keyName, setKeyName] = useState<string | null>(null);
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [chords, setChords] = useState<ChordSegment[]>([]);
+  const [notes, setNotes] = useState<SongNotes | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [ended, setEnded] = useState(0);
 
@@ -434,6 +437,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setDuration(0);
       setLyrics([]);
       setChords([]);
+      setNotes(null);
       lastSaved.current = 0;
       anchor.current = null;
       smooth.current = null;
@@ -486,6 +490,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         shifter.current = s;
         setLyrics(lyr);
         setChords(chd);
+        // Notes des instruments : petites, chargées à part pour ne jamais retarder ni faire échouer la lecture.
+        if (manifest.notes) {
+          const nf = manifest.notes;
+          getEncryptedFile(nf.src)
+            .then((b) => decryptJson<SongNotes>(b, nf.key))
+            .then((n) => {
+              if (token === loadToken.current) setNotes(n);
+            })
+            .catch(() => {});
+        }
         setKeyName(manifest.keyName);
         setDuration(s.duration);
         const from = startAt > 0 && startAt < s.duration - 2 ? startAt : 0;
@@ -696,6 +710,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         keyName,
         lyrics,
         chords,
+        notes,
         expanded,
         setExpanded,
         play,

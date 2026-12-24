@@ -40,6 +40,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     tones[String(n)] = { src: `/media/${id}/${kind}?v=${mediaVersion(path)}`, key: deriveFileKey(path).toString("base64") };
   }
 
+  const notesPath = safeObjectPath(song.media.notes);
+
   const manifest: SongManifest = {
     songId: id,
     title: song.title,
@@ -48,6 +50,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     offlineUntil: Date.now() + env.offlineKeyDays * 86_400_000,
     files,
     ...(Object.keys(tones).length ? { tones } : {}),
+    ...(notesPath ? { notes: { src: `/media/${id}/notes?v=${mediaVersion(notesPath)}`, key: deriveFileKey(notesPath).toString("base64") } } : {}),
   };
   return NextResponse.json(manifest, { headers: { "Cache-Control": "private, no-store" } });
 }

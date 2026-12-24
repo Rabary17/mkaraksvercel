@@ -73,6 +73,12 @@ def main() -> int:
             sortie = dossier / "sortie"
             for kind, nom in (("lyrics", "lyrics.json"), ("chord", "chord.json"), ("audio", "instrument.mp3")):
                 envoyer(job, kind, sortie / nom)
+            if r.get("notes"):  # notes des instruments (mode musicien) : facultatives elles aussi
+                try:
+                    envoyer(job, "notes", Path(r["notes"]))
+                except Exception as e:  # noqa: BLE001
+                    r["instruments"] = {"erreur": f"non publiées : {e}"}
+                    print(f"   !! notes non publiées : {e}", flush=True)
             # Versions par ton : facultatives. Une version qui échoue n'empêche pas le karaoké d'être publié
             # (le lecteur retombe alors sur l'ancien décalage en direct pour ce ton).
             echecs_tons = []
@@ -94,6 +100,7 @@ def main() -> int:
                 "dureeS": r["traitement_s"],
                 "tons": len(r.get("tons", {})) - len(echecs_tons),
                 "tonsAbsents": echecs_tons,
+                "instruments": r.get("instruments", {}),
             },
         })
         print("Karaoké publié.")

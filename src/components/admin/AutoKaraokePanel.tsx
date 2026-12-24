@@ -11,7 +11,7 @@ interface Job {
   error?: string;
   createdAt: number;
   updatedAt: number;
-  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[] };
+  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string> };
 }
 
 function put(url: string, file: File, onProgress: (p: number) => void) {
@@ -184,6 +184,11 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
             <span className="block text-sm font-normal">
               Versions par ton : {job.report.tons}/16
               {job.report.tonsAbsents?.length ? ` (manquent : ${job.report.tonsAbsents.map((n) => (n > 0 ? `+${n}` : n)).join(", ")})` : ""}.
+            </span>
+          )}
+          {job.report.instruments && Object.keys(job.report.instruments).length > 0 && (
+            <span className="block text-sm font-normal">
+              Notes (mode musicien) : {Object.entries(job.report.instruments).map(([k, v]) => `${k} ${v}`).join(" · ")}.
             </span>
           )}
           {job.report.aVerifier?.length ? (

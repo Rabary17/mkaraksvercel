@@ -175,7 +175,11 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
     if (input[k] !== undefined) next[k] = clean(input[k], 500);
   }
   // Un autre instrumental rend caduques les versions décalées de l'ancien : elles seraient hors de la chanson.
-  if (next.audio !== current.audio) delete next.tones;
+  // Idem pour les notes des instruments : elles sont calées sur cet instrumental-là (décompte compris).
+  if (next.audio !== current.audio) {
+    delete next.tones;
+    delete next.notes;
+  }
   next.jouable = Boolean(next.audio);
   next.modifiedAt = Date.now();
 
@@ -205,6 +209,15 @@ export async function setSongTone(id: number, kind: ToneKind, path: string): Pro
   const d = snap.data() as SongDoc;
   await ref.update(new FieldPath("tones", kind), path, "modifiedAt", Date.now());
   revalidateSong(d);
+}
+
+/** Rattache à la chanson le fichier des notes de chaque instrument (mode musicien). */
+export async function setSongNotes(id: number, path: string): Promise<void> {
+  const ref = adminDb.collection(SONGS).doc(String(id));
+  const snap = await ref.get();
+  if (!snap.exists) throw new Error("Chanson introuvable.");
+  await ref.update({ notes: path, modifiedAt: Date.now() });
+  revalidateSong(snap.data() as SongDoc);
 }
 
 export async function deleteSong(id: number): Promise<void> {

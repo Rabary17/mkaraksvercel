@@ -96,6 +96,37 @@ function slimJson(kind: "lyrics" | "chord", data: Buffer): Buffer {
   return gzipSync(Buffer.from(JSON.stringify(slim)), { level: 9 });
 }
 
+const NOTE_INSTRUMENTS = ["voice", "guitar", "piano", "bass", "drums", "other"];
+
+/** Notes des instruments (mode musicien) : vérifiées, allégées, gzip, chiffrées. */
+export async function processNotes(path: string): Promise<ProcessResult> {
+  const original = await gcsGet(`${SOURCE_PREFIX}${path}`);
+  let json: { instruments?: Record<string, { mode?: string; notes?: unknown[]; hits?: unknown[] }> };
+  try {
+    json = JSON.parse(original.toString("utf8"));
+  } catch {
+    throw new Error("Le fichier des notes n'est pas un JSON valide.");
+  }
+  const out: Record<string, unknown> = {};
+  for (const name of NOTE_INSTRUMENTS) {
+    const inst = json.instruments?.[name];
+    if (!inst) continue;
+    if (inst.mode === "drums") {
+      const hits = (inst.hits ?? []).filter((h): h is [number, string] => Array.isArray(h) && typeof h[0] === "number" && ["k", "s", "h"].includes(h[1] as string));
+      if (hits.length) out[name] = { mode: "drums", hits: hits.slice(0, 20000) };
+    } else if (inst.mode === "mono" || inst.mode === "poly") {
+      const notes = (inst.notes ?? []).filter(
+        (n): n is [number, number, number] => Array.isArray(n) && n.length >= 3 && n.slice(0, 3).every((x) => typeof x === "number" && Number.isFinite(x)) && n[2] >= 0 && n[2] <= 127,
+      );
+      if (notes.length) out[name] = { mode: inst.mode, notes: notes.slice(0, 20000).map((n) => [n[0], n[1], Math.round(n[2])]) };
+    }
+  }
+  if (!Object.keys(out).length) throw new Error("Le fichier des notes ne contient aucun instrument.");
+  const body = gzipSync(Buffer.from(JSON.stringify({ v: 1, instruments: out })), { level: 9 });
+  await gcsPut(encryptedObjectName(path), encrypt(body, deriveFileKey(path)));
+  return { bytesIn: original.length, bytesOut: body.length, format: "json.gz" };
+}
+
 export interface ProcessResult {
   bytesIn: number;
   bytesOut: number;

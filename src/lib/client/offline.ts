@@ -1,5 +1,5 @@
 "use client";
-import type { MediaKind, SongManifest } from "@/lib/types";
+import type { SongManifest } from "@/lib/types";
 import { db, LIBRARY_CACHE_KEY, notifyLibrary, type SongLite } from "./db";
 import { getPrefs } from "./prefs";
 import { ensureOfflineDecoder } from "./decrypt";
@@ -73,7 +73,8 @@ export async function downloadSong(song: SongLite, onProgress?: (done: number, t
   const manifest = await fetchManifest(song.songId);
   await ensureOfflineDecoder();
   const cache = await caches.open(MEDIA_CACHE);
-  const entries = Object.entries(manifest.files) as [MediaKind, { src: string }][];
+  const entries: [string, { src: string }][] = Object.entries(manifest.files);
+  if (manifest.notes) entries.push(["notes", manifest.notes]); // quelques dizaines de ko : le mode musicien marche hors ligne
   let bytes = 0;
   let done = 0;
   for (const [, f] of entries) {

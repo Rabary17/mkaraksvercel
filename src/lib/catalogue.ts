@@ -44,6 +44,8 @@ export interface SongDoc {
   chord: string | null;
   /** Instrumental dans les autres tons (tm1…tm6, tp1…tp6), fabriqué avec le karaoké automatique. */
   tones?: Partial<Record<ToneKind, string>>;
+  /** Notes de chaque instrument (mode musicien). */
+  notes?: string;
   key: string | null;
   bpm: string | null;
   genre: string | null;
@@ -69,6 +71,7 @@ export function toSong(d: SongDoc, withLyrics = false): Song {
     bpm: d.bpm ?? null,
     genre: d.genre ?? null,
     tones: d.tones ?? null,
+    notes: d.notes ?? null,
   };
   return { id: d.id, slug: d.slug, title: d.title, lyricsHtml: withLyrics ? d.lyricsHtml : undefined, media };
 }

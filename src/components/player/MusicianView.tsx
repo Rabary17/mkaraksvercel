@@ -1,0 +1,228 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { INSTRUMENTS, type ChordSegment, type DrumHit, type Instrument, type Note, type SongNotes } from "@/lib/types";
+import { transposeChord } from "./chords";
+import { INSTRUMENT_LABELS, InstrumentIcon } from "./InstrumentIcon";
+
+const NAMES = ["Do", "Do#", "Ré", "Mi♭", "Mi", "Fa", "Fa#", "Sol", "La♭", "La", "Si♭", "Si"];
+const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
+const noteName = (midi: number) => NAMES[((midi % 12) + 12) % 12];
+
+const WINDOW = 6; // secondes visibles
+const HEAD = 0.22; // position de la tête de lecture (part de la largeur)
+const LANES: { id: DrumHit[1]; label: string; color: string }[] = [
+  { id: "h", label: "Charleston", color: "#ffd23f" },
+  { id: "s", label: "Caisse claire", color: "#ff4d8d" },
+  { id: "k", label: "Grosse caisse", color: "#2ec4b6" },
+];
+
+interface Props {
+  notes: SongNotes | null;
+  chords: ChordSegment[];
+  /** Demi-tons de transposition : les notes affichées suivent le ton choisi (la batterie n'en a pas). */
+  pitch: number;
+  getTime: () => number;
+  loading: boolean;
+}
+
+/**
+ * Mode musicien : les notes de l'instrument choisi défilent vers la tête de lecture, dans le ton en cours.
+ * Instruments à hauteur : rouleau de notes (nom de la note dans chaque barre) + clavier où s'allument les notes jouées.
+ * Batterie : trois lignes (charleston, caisse claire, grosse caisse).
+ */
+export function MusicianView({ notes, chords, pitch, getTime, loading }: Props) {
+  const available = useMemo(() => INSTRUMENTS.filter((i) => notes?.instruments[i]), [notes]);
+  const [chosen, setChosen] = useState<Instrument | null>(null);
+  const inst = chosen && available.includes(chosen) ? chosen : (available[0] ?? null);
+  const data = inst ? notes!.instruments[inst]! : null;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const nowRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    const cv = canvas.current;
+    if (!cv || !data) return;
+    const ctx = cv.getContext("2d")!;
+    const list: Note[] = data.notes ?? [];
+    const hits: DrumHit[] = data.hits ?? [];
+    // Étendue des hauteurs (ton d'origine) : calculée une fois, avec une marge, au moins deux octaves.
+    let lo = 127;
+    let hi = 0;
+    for (const n of list) {
+      if (n[2] < lo) lo = n[2];
+      if (n[2] > hi) hi = n[2];
+    }
+    if (hi - lo < 23) {
+      const mid = Math.round((hi + lo) / 2);
+      lo = mid - 12;
+      hi = mid + 11;
+    }
+    lo -= 2;
+    hi += 2;
+    let raf = 0;
+    let lastLabel = "";
+
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      const dpr = window.devicePixelRatio || 1;
+      const w = cv.clientWidth;
+      const h = cv.clientHeight;
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+        cv.width = Math.round(w * dpr);
+        cv.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const t = getTime();
+      const pps = w / WINDOW;
+      const x0 = w * HEAD;
+      const tx = (s: number) => x0 + (s - t) * pps;
+      const t1 = t + WINDOW * (1 - HEAD);
+      const t0 = t - WINDOW * HEAD;
+      const active: number[] = [];
+
+      if (data.mode === "drums") {
+        const laneH = h / LANES.length;
+        ctx.font = "600 12px system-ui, sans-serif";
+        LANES.forEach((lane, li) => {
+          const y = laneH * (li + 0.5);
+          ctx.strokeStyle = "rgba(255,255,255,0.12)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(255,255,255,0.55)";
+          ctx.fillText(lane.label, 8, y - laneH * 0.32);
+          let hot = false;
+          for (const [s, id] of hits) {
+            if (id !== lane.id || s < t0 - 0.2 || s > t1) continue;
+            const near = Math.abs(s - t) < 0.07;
+            hot ||= near;
+            ctx.globalAlpha = s < t ? 0.3 : 1;
+            ctx.fillStyle = lane.color;
+            ctx.beginPath();
+            ctx.arc(tx(s), y, near ? Math.min(18, laneH * 0.3) : Math.min(11, laneH * 0.2), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          if (hot) {
+            ctx.fillStyle = lane.color;
+            ctx.globalAlpha = 0.18;
+            ctx.fillRect(0, laneH * li, w, laneH);
+            ctx.globalAlpha = 1;
+          }
+        });
+      } else {
+        const kbH = Math.min(84, h * 0.26);
+        const rollH = h - kbH - 8;
+        const span = hi - lo + 1;
+        const rowH = rollH / span;
+        const yOf = (m: number) => rollH - (m - lo + 1) * rowH;
+        // lignes des touches noires, pour se repérer (elles suivent la transposition)
+        for (let m = lo; m <= hi; m++) {
+          if (BLACK[(((m + pitch) % 12) + 12) % 12]) {
+            ctx.fillStyle = "rgba(255,255,255,0.045)";
+            ctx.fillRect(0, yOf(m), w, rowH);
+          }
+        }
+        ctx.font = `700 ${Math.max(9, Math.min(13, rowH * 0.9))}px system-ui, sans-serif`;
+        ctx.textBaseline = "middle";
+        for (const [s, d, m] of list) {
+          if (s + d < t0 || s > t1) continue;
+          const on = s <= t && t < s + d;
+          if (on) active.push(m + pitch);
+          const x = tx(s);
+          const bw = Math.max(4, d * pps - 2);
+          const y = yOf(m);
+          ctx.globalAlpha = s + d < t ? 0.3 : 1;
+          ctx.fillStyle = on ? "#ffd23f" : "#ff4d8d";
+          ctx.beginPath();
+          ctx.roundRect(x, y + 1, bw, Math.max(3, rowH - 2), Math.min(6, rowH / 2));
+          ctx.fill();
+          if (bw > 26 && rowH >= 9) {
+            ctx.fillStyle = on ? "#1b1b2f" : "#fff";
+            ctx.fillText(noteName(m + pitch), x + 5, y + rowH / 2 + 0.5);
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        // clavier : mêmes notes, de lo à hi (transposées)
+        const ky = h - kbH;
+        const first = lo + pitch;
+        const last = hi + pitch;
+        const whites: number[] = [];
+        for (let m = first; m <= last; m++) if (!BLACK[((m % 12) + 12) % 12]) whites.push(m);
+        const ww = w / whites.length;
+        whites.forEach((m, i) => {
+          ctx.fillStyle = active.includes(m) ? "#ffd23f" : "#f6f1e7";
+          ctx.fillRect(i * ww + 0.5, ky, ww - 1, kbH);
+          if (m % 12 === 0 && ww > 12) {
+            ctx.fillStyle = "rgba(27,27,47,0.55)";
+            ctx.font = "600 10px system-ui, sans-serif";
+            ctx.fillText("Do", i * ww + 3, ky + kbH - 9);
+          }
+        });
+        whites.forEach((m, i) => {
+          const b = m + 1;
+          if (b > last || !BLACK[((b % 12) + 12) % 12]) return;
+          ctx.fillStyle = active.includes(b) ? "#ff4d8d" : "#1b1b2f";
+          ctx.fillRect((i + 1) * ww - ww * 0.3, ky, ww * 0.6, kbH * 0.6);
+        });
+      }
+
+      // tête de lecture
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillRect(x0 - 1, 0, 2, data.mode === "drums" ? h : h - Math.min(84, h * 0.26) - 8);
+
+      // note(s) et accord du moment, en texte (mis à jour seulement quand ça change)
+      const chord = chords.find((c) => c.start <= t && t < c.end)?.chord_majmin;
+      const label =
+        (data.mode === "drums" ? "" : [...new Set(active.sort((a, b) => a - b).map(noteName))].join(" · ") || "—") +
+        (chord && chord !== "N" ? `   |   accord : ${transposeChord(chord, pitch)}` : "");
+      if (label !== lastLabel && nowRef.current) {
+        nowRef.current.textContent = label;
+        lastLabel = label;
+      }
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [data, pitch, getTime, chords]);
+
+  if (!notes || available.length === 0) {
+    return (
+      <div className="grid flex-1 place-items-center px-8 text-center text-white/70">
+        <p className="max-w-md text-lg">
+          {loading ? "Chargement…" : "Ce titre n’a pas encore les notes des instruments. Elles sont enregistrées à la création automatique du karaoké."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-2 pt-3 md:px-8">
+      <div className="flex flex-wrap justify-center gap-2" role="tablist" aria-label="Instrument">
+        {available.map((i) => (
+          <button
+            key={i}
+            role="tab"
+            aria-selected={i === inst}
+            onClick={() => setChosen(i)}
+            className={`chip ${i === inst ? "bg-pink text-white" : "bg-white/10"}`}
+          >
+            <InstrumentIcon name={i} size={20} /> {INSTRUMENT_LABELS[i]}
+          </button>
+        ))}
+      </div>
+      <p ref={nowRef} className="h-7 text-center font-display text-xl font-extrabold text-yellow tabular-nums" aria-live="off" />
+      <canvas ref={canvas} className="min-h-0 w-full flex-1 rounded-2xl bg-black/25" />
+      <p className="text-center text-xs text-white/50">
+        {data?.mode === "drums"
+          ? "La batterie ne change pas avec le ton."
+          : pitch !== 0
+            ? `Notes affichées dans le ton choisi (${pitch > 0 ? "+" : ""}${pitch}).`
+            : "Notes dans le ton d’origine : elles suivent le réglage du ton."}
+        {data?.mode === "mono" && inst !== "voice" && inst !== "bass" ? " Ligne principale seulement." : ""}
+      </p>
+    </div>
+  );
+}

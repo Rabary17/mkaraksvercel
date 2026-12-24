@@ -40,6 +40,8 @@ export interface SongMedia {
   genre: string | null; // casse non normalisée côté WordPress : "folk", "Reggae"
   /** Instrumental déjà décalé : { tm3: chemin, tp2: chemin… } (absent : seul le décalage en direct existe). */
   tones?: Partial<Record<ToneKind, string>> | null;
+  /** Notes de chaque instrument (mode musicien), fabriquées avec le karaoké automatique. */
+  notes?: string | null;
 }
 
 export interface Song {
@@ -79,6 +81,26 @@ export interface SongManifest {
   files: Partial<Record<MediaKind, { src: string; key: string }>>;
   /** Versions pré-calculées de l'instrumental, par nombre de demi-tons ("-3", "2") ; absent : décalage en direct. */
   tones?: Record<string, { src: string; key: string }>;
+  /** Notes de chaque instrument (mode musicien) ; absent : la chanson n'en a pas. */
+  notes?: { src: string; key: string };
+}
+
+/** Instruments du mode musicien, dans l'ordre d'affichage. */
+export const INSTRUMENTS = ["voice", "guitar", "piano", "bass", "drums", "other"] as const;
+export type Instrument = (typeof INSTRUMENTS)[number];
+/** [début s, durée s, note MIDI] */
+export type Note = [number, number, number];
+/** [instant s, k = grosse caisse | s = caisse claire | h = charleston] */
+export type DrumHit = [number, "k" | "s" | "h"];
+export interface InstrumentNotes {
+  mode: "mono" | "poly" | "drums";
+  notes?: Note[];
+  hits?: DrumHit[];
+}
+/** Contenu de notes.json (scripts/karaoke/notes.py). Les notes sont dans le ton d'origine. */
+export interface SongNotes {
+  v: number;
+  instruments: Partial<Record<Instrument, InstrumentNotes>>;
 }
 
 export interface SessionUser {

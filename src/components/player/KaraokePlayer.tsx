@@ -5,6 +5,8 @@ import { usePlayer } from "./PlayerProvider";
 import { formatTime } from "./chords";
 import { LyricsView } from "./LyricsView";
 import { PitchControl } from "./PitchControl";
+import { InstrumentIcon } from "./InstrumentIcon";
+import { MusicianView } from "./MusicianView";
 import { LoginLink } from "@/components/auth/LoginLink";
 import { Icon } from "@/components/ui/Icon";
 import { LetterTile } from "@/components/ui/LetterTile";
@@ -125,6 +127,7 @@ function FullPlayer() {
   const [sync, setSync] = useState(0);
   const syncRef = useRef(0);
   const [pitchOpen, setPitchOpen] = useState(false);
+  const [musician, setMusician] = useState(false); // mode musicien : notes de l'instrument choisi à la place des paroles
 
   useEffect(() => {
     setShowChords(getPrefs().showChords);
@@ -209,9 +212,9 @@ function FullPlayer() {
         <button onClick={toggleChords} className={`chip ${showChords ? "bg-yellow text-ink" : "bg-white/10"}`} aria-pressed={showChords}>
           <Icon name="piano" size={20} /> Accords
         </button>
-        <span className="chip border border-dashed border-white/35 text-white/60">
-          <Icon name="music_note" size={20} /> Guitare · bientôt
-        </span>
+        <button onClick={() => setMusician((v) => !v)} className={`chip ${musician ? "bg-pink text-white" : "bg-white/10"}`} aria-pressed={musician}>
+          <InstrumentIcon name="guitar" size={20} /> Musicien
+        </button>
       </div>
       <SyncControl value={sync} onChange={changeSync} className="mt-2 px-4 lg:hidden" />
 
@@ -238,7 +241,11 @@ function FullPlayer() {
             </div>
           )}
           {p.status === "error" && <p className="absolute inset-x-0 top-1/3 z-10 px-6 text-center text-lg text-pink-soft">{p.error}</p>}
-          <LyricsView lyrics={p.lyrics} chords={p.chords} showChords={showChords} pitch={p.pitch} getTime={p.getTime} syncRef={syncRef} />
+          {musician ? (
+            <MusicianView notes={p.notes} chords={p.chords} pitch={p.pitch} getTime={p.getTime} loading={p.status === "loading"} />
+          ) : (
+            <LyricsView lyrics={p.lyrics} chords={p.chords} showChords={showChords} pitch={p.pitch} getTime={p.getTime} syncRef={syncRef} />
+          )}
         </div>
 
         {/* Panneau desktop : tonalité, accords, à suivre */}
@@ -259,9 +266,9 @@ function FullPlayer() {
             <button onClick={toggleChords} className={`chip ${showChords ? "bg-yellow text-ink" : "bg-white/10"}`} aria-pressed={showChords}>
               <Icon name="piano" size={20} /> Accords
             </button>
-            <span className="chip border border-dashed border-white/35 text-white/60">
-              <Icon name="music_note" size={20} /> Guitare · bientôt
-            </span>
+            <button onClick={() => setMusician((v) => !v)} className={`chip ${musician ? "bg-pink text-white" : "bg-white/10"}`} aria-pressed={musician}>
+              <InstrumentIcon name="guitar" size={20} /> Musicien
+            </button>
           </div>
           <SyncControl value={sync} onChange={changeSync} className="justify-start" />
 
