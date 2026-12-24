@@ -2,13 +2,13 @@ export type MediaKind = "audio" | "lyrics" | "chord";
 export const MEDIA_KINDS: MediaKind[] = ["audio", "lyrics", "chord"];
 
 /**
- * Versions pré-calculées de l'instrumental dans un autre ton (−6 … +6 demi-tons, méthode « hybride » de
+ * Versions pré-calculées de l'instrumental dans un autre ton (−8 … +8 demi-tons, méthode « hybride » de
  * scripts/karaoke/tonalite.py). Dans la fiche et dans l'URL /media, un ton s'écrit tm3 (−3) ou tp2 (+2) :
  * un nom de champ Firestore ne peut pas contenir de « - ».
  */
-export const TONE_MAX = 6;
-export type ToneKind = `t${"m" | "p"}${1 | 2 | 3 | 4 | 5 | 6}`;
-const TONE_KIND = /^t([mp])([1-6])$/;
+export const TONE_MAX = 8;
+export type ToneKind = `t${"m" | "p"}${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
+const TONE_KIND = /^t([mp])([1-8])$/;
 export function isToneKind(kind: string): kind is ToneKind {
   return TONE_KIND.test(kind);
 }

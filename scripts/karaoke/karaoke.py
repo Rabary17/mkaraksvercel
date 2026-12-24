@@ -387,6 +387,7 @@ def mp3_vers_karaoke(
     device: str | None = None,
     accords_fournis: list[dict] | None = None,
     tons: bool = True,
+    decompte: bool = True,
     journal=print,
 ) -> dict:
     """
@@ -398,7 +399,9 @@ def mp3_vers_karaoke(
     sortie   : dossier de résultat (par défaut : celui du MP3).
     accords_fournis : accords saisis à la main (liste de {start, end, chord_majmin}) ; ils remplacent
                la détection automatique. La tonalité et le tempo restent calculés.
-    tons     : fabrique aussi l'instrumental dans les 12 tons (−6 … +6), méthode « hybride » (tonalite.py), Opus 48 kbit/s.
+    decompte : ajoute au début de l'instrumental un décompte de batteur (4 claquements sur la pulsation) ; paroles et
+               accords sont reculés d'autant (decompte.py).
+    tons     : fabrique aussi l'instrumental dans les 16 tons (−8 … +8), méthode « hybride » (tonalite.py), Opus 48 kbit/s.
     Renvoie un dictionnaire : chemins des fichiers, tonalité, tempo, rapport de qualité.
     """
     mp3 = Path(mp3)
@@ -412,8 +415,6 @@ def mp3_vers_karaoke(
     pistes = separer_pistes(mix, modele, device)
     voix = pistes["vocals"]
     instrumental = sum(v for k, v in pistes.items() if k != "vocals")
-    ecrire_mp3(dossier / "instrument.mp3", instrumental, SR_SEP)
-    ecrire_mp3(dossier / "vocal.mp3", voix, SR_SEP)
 
     journal("[2/5] Paroles…")
     import librosa
@@ -441,18 +442,35 @@ def mp3_vers_karaoke(
     if accords_fournis:
         segs, source_accords = accords_fournis, "fournis"
 
+    # Décompte de batteur : devant l'instrumental, donc tout le reste est reculé de sa durée.
+    avant, d_decompte, infos_decompte = None, 0.0, {"actif": False}
+    if decompte:
+        import decompte as dc
+
+        avant, d_decompte, infos_decompte = dc.fabriquer(instrumental, SR_SEP, float(bpm))
+        infos_decompte["actif"] = True
+        synchro = dc.decaler_paroles(synchro, d_decompte)
+        segs = dc.decaler_accords(segs, d_decompte)
+        for l in rapport["lignes_a_verifier"]:
+            l["debut"] = round(l["debut"] + d_decompte, 2)
+        journal(f"   décompte de {d_decompte:.1f} s (pulsation {'sûre' if infos_decompte['pulsation_sure'] else 'incertaine'})")
+    mp3_instru = instrumental if avant is None else dc.coller(avant, instrumental)
+    mp3_voix = voix if avant is None else dc.coller(np.zeros_like(avant), voix)
+    ecrire_mp3(dossier / "instrument.mp3", mp3_instru, SR_SEP)
+    ecrire_mp3(dossier / "vocal.mp3", mp3_voix, SR_SEP)
+
     (dossier / "lyrics.json").write_text(json.dumps(format_lyrics(synchro)), encoding="utf-8")  # JSON compact, comme les fichiers du stockage
     (dossier / "chord.json").write_text(json.dumps(segs, ensure_ascii=False), encoding="utf-8")
     fichiers_tons: dict[int, Path] = {}
     etat_tons = "désactivés"
     if tons:
-        import tonalite
+        import tonalite as tl  # (pas « tonalite » : ce nom est déjà la tonalité du morceau, « D Major »)
 
-        ok, raison = tonalite.disponible()
+        ok, raison = tl.disponible()
         if ok:
-            journal("[5/5] Versions dans chaque ton (−6 … +6)…")
+            journal("[5/5] Versions dans chaque ton (−8 … +8)…")
             try:
-                fichiers_tons = tonalite.rendre_tons(pistes, dossier / "tons", journal=journal)
+                fichiers_tons = tl.rendre_tons(pistes, dossier / "tons", journal=journal, avant=avant)
                 etat_tons = f"{len(fichiers_tons)} tons"
             except Exception as e:  # le karaoké reste publiable sans : le lecteur retombe sur l'ancien décalage
                 etat_tons = f"échec : {e}"
@@ -470,6 +488,7 @@ def mp3_vers_karaoke(
                      (("audio", "instrument.mp3"), ("voix", "vocal.mp3"), ("lyrics", "lyrics.json"), ("chord", "chord.json"))},
         "tons": {str(n): str(c) for n, c in fichiers_tons.items()},
         "etat_tons": etat_tons,
+        "decompte": infos_decompte,
         "paroles": rapport,
         "accords": len(segs),
         "source_accords": source_accords,
@@ -498,13 +517,14 @@ def main() -> int:
     ap.add_argument("--sortie", help="dossier de résultat (par défaut : à côté du MP3)")
     ap.add_argument("--modele", default="htdemucs", help="modèle Demucs (htdemucs, htdemucs_ft plus fin mais 4x plus lent)")
     ap.add_argument("--langue", default="mg", help="langue pour la transcription automatique, si aucune parole n'est fournie")
+    ap.add_argument("--sans-decompte", action="store_true", help="n'ajoute pas le décompte de batteur au début")
     ap.add_argument("--sans-tons", action="store_true", help="ne fabrique pas les versions dans chaque ton (plus rapide)")
     ap.add_argument("--refaire", action="store_true", help="retraiter même si lyrics.json existe déjà")
     a = ap.parse_args()
 
     entree = Path(a.entree)
     if entree.is_file():
-        mp3_vers_karaoke(entree, a.paroles, a.sortie, modele=a.modele, langue=a.langue, tons=not a.sans_tons)
+        mp3_vers_karaoke(entree, a.paroles, a.sortie, modele=a.modele, langue=a.langue, tons=not a.sans_tons, decompte=not a.sans_decompte)
         return 0
     echecs = 0
     for mp3 in _chansons(entree):
@@ -514,7 +534,7 @@ def main() -> int:
             continue
         print(f"\n=== {mp3.parent.name} / {mp3.name}")
         try:
-            mp3_vers_karaoke(mp3, None, dossier, modele=a.modele, langue=a.langue, tons=not a.sans_tons)
+            mp3_vers_karaoke(mp3, None, dossier, modele=a.modele, langue=a.langue, tons=not a.sans_tons, decompte=not a.sans_decompte)
         except Exception as e:  # une chanson en échec n'arrête pas le lot
             echecs += 1
             print(f"!! échec : {e}")

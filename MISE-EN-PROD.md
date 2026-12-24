@@ -183,7 +183,7 @@ Dans `src/app/globals.css` : tout lien, bouton ou carte se soulève au survol (s
 
 ## Karaoké automatique
 
-Sur la fiche d'une chanson, « Créer le karaoké automatiquement » envoie la chanson complète dans le bucket, puis demande à GitHub Actions (workflow `karaoke.yml`) de faire le traitement avec `scripts/karaoke/`. Le programme renvoie l'instrumental, ses 12 versions dans les autres tons, les paroles synchronisées et les accords ; le site les convertit, les chiffre et les rattache à la fiche, comme un dépôt fait à la main.
+Sur la fiche d'une chanson, « Créer le karaoké automatiquement » envoie la chanson complète dans le bucket, puis demande à GitHub Actions (workflow `karaoke.yml`) de faire le traitement avec `scripts/karaoke/`. Le programme renvoie l'instrumental (précédé d'un décompte de batteur), ses 16 versions dans les autres tons (−8 … +8), les paroles synchronisées et les accords ; le site les convertit, les chiffre et les rattache à la fiche, comme un dépôt fait à la main.
 
 Réglages, une seule fois :
 

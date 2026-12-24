@@ -43,14 +43,22 @@ chanté trois fois doit apparaître trois fois). Les titres de section (« Refra
 « (x2) ») sont ignorés. Sans texte, le script tente une transcription automatique
 (`pip install faster-whisper`), mais en malgache le résultat est inutilisable : fournissez le texte.
 
+## Décompte de batteur
+
+Quatre claquements (« 1, 2, 3, 4 ») sont ajoutés devant l'instrumental, calés sur la pulsation mesurée de la chanson
+(`decompte.py`). Paroles et accords sont reculés de la durée du décompte (2 à 3 s). `--sans-decompte` (ou
+`KARAOKE_DECOMPTE=0` pour le programme de GitHub) ne l'ajoute pas. La ligne `decompte` de `karaoke.json` donne la durée,
+la période, et la « netteté » de la pulsation ; sous 1,25 la pulsation est jugée incertaine et le décompte précède
+simplement l'instant 0 (à écouter).
+
 ## Versions dans chaque ton
 
-Après les accords, le programme fabrique l'instrumental dans les 12 tons (−6 … +6) : `tons/instrument-tm3.ogg` (−3),
+Après les accords, le programme fabrique l'instrumental dans les 16 tons (−8 … +8) : `tons/instrument-tm3.ogg` (−3),
 `instrument-tp2.ogg` (+2)… en Opus 48 kbit/s (`tonalite.py`). Méthode « hybride » : batterie jamais décalée, basse décalée
 de ce qui ramène sa note de base dans 41–165 Hz (à l'octave près), autres instruments décalés avec Rubber Band (filtre
 `rubberband` de ffmpeg). Il faut un ffmpeg qui contient ce filtre et l'encodeur Opus (sous Ubuntu : `apt-get install ffmpeg` ;
 sous Windows : `winget install Gyan.FFmpeg`) ; sinon l'étape est ignorée avec un message et le karaoké est produit sans.
-`--sans-tons` saute l'étape. Compter environ 5 minutes de plus par chanson sur un ordinateur sans carte graphique.
+`--sans-tons` saute l'étape. Compter environ 6 à 7 minutes de plus par chanson sur un ordinateur à 2 cœurs sans carte graphique, et environ 1,5 à 2 Mo par ton (≈ 25 à 30 Mo par chanson pour les 16).
 Rubber Band est sous licence GPL : il ne sert que sur la machine de fabrication, jamais dans le navigateur.
 
 ## Durée et qualité

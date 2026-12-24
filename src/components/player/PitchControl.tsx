@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { TONE_MAX } from "@/lib/types";
 import { usePlayer } from "./PlayerProvider";
 import { keyToChord, transposeChord } from "./chords";
 import { VoiceTuner } from "./VoiceTuner";
@@ -34,9 +35,9 @@ export function PitchControl({ onDone }: { onDone?: () => void }) {
         </button>
       </div>
 
-      {/* Points -6 … +6 */}
+      {/* Points -8 … +8 */}
       <div className="flex items-center justify-between px-1" aria-hidden>
-        {Array.from({ length: 13 }, (_, i) => i - 6).map((v) => (
+        {Array.from({ length: 2 * TONE_MAX + 1 }, (_, i) => i - TONE_MAX).map((v) => (
           <button
             key={v}
             onClick={() => setPitch(v)}

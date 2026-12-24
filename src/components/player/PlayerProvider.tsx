@@ -2,7 +2,7 @@
 import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { PitchShifter as PitchShifterT } from "soundtouchjs";
-import type { ChordSegment, LyricLine, SongManifest } from "@/lib/types";
+import { TONE_MAX, type ChordSegment, type LyricLine, type SongManifest } from "@/lib/types";
 import { decodeAudio, decryptJson, decryptMedia } from "@/lib/client/decrypt";
 import { getEncryptedFile, LoginRequiredError, resolveManifest } from "@/lib/client/offline";
 import { setResume } from "@/lib/client/prefs";
@@ -673,7 +673,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [resetClock, flushPause]);
 
   const setPitch = useCallback((semitones: number) => {
-    const v = Math.max(-6, Math.min(6, semitones));
+    const v = Math.max(-TONE_MAX, Math.min(TONE_MAX, semitones));
     pitchRef.current = v;
     setPitchState(v);
     // Réponse immédiate : SoundTouch décale ce qui manque entre le ton voulu et celui du fichier qui joue…

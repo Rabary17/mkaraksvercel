@@ -182,7 +182,7 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
           Karaoké créé le {fmtDate(job.updatedAt)} : {job.report.key}, {job.report.bpm} BPM, {job.report.mots} mots calés.
           {job.report.tons !== undefined && (
             <span className="block text-sm font-normal">
-              Versions par ton : {job.report.tons}/12
+              Versions par ton : {job.report.tons}/16
               {job.report.tonsAbsents?.length ? ` (manquent : ${job.report.tonsAbsents.map((n) => (n > 0 ? `+${n}` : n)).join(", ")})` : ""}.
             </span>
           )}

@@ -67,7 +67,8 @@ def main() -> int:
             source = dossier / ("source" + Path(demande["sourceName"]).suffix)
             urllib.request.urlretrieve(demande["sourceUrl"], source)
             (dossier / "parole.txt").write_text(demande["paroles"], encoding="utf-8")
-            r = mp3_vers_karaoke(source, dossier / "parole.txt", dossier / "sortie", accords_fournis=demande.get("chords"), journal=etape)
+            r = mp3_vers_karaoke(source, dossier / "parole.txt", dossier / "sortie", accords_fournis=demande.get("chords"),
+                                 decompte=os.environ.get("KARAOKE_DECOMPTE", "1") != "0", journal=etape)
             etape("Publication sur la fiche…")
             sortie = dossier / "sortie"
             for kind, nom in (("lyrics", "lyrics.json"), ("chord", "chord.json"), ("audio", "instrument.mp3")):

@@ -1,5 +1,5 @@
 """
-Versions du karaoké dans chaque ton (−6 … +6 demi-tons), fabriquées à l'avance.
+Versions du karaoké dans chaque ton (−8 … +8 demi-tons), fabriquées à l'avance.
 
 Pourquoi : décaler le ton en direct dans le navigateur (SoundTouch) abîme le son dès que l'écart dépasse deux ou
 trois demi-tons (batterie qui flotte, basse qui devient grave ou aiguë, guitare saturée qui « mâche »). La méthode
@@ -29,7 +29,7 @@ import numpy as np
 import soundfile as sf
 
 SR = 44100
-TONS = tuple(n for n in range(-6, 7) if n != 0)
+TONS = tuple(n for n in range(-8, 9) if n != 0)
 DEBIT_OPUS = "48k"
 
 PROFILS = {
@@ -158,8 +158,10 @@ def rendre_ton(pistes: dict[str, np.ndarray], n: int, f0: float | None) -> np.nd
     return _somme(morceaux, instrumental)
 
 
-def rendre_tons(pistes: dict[str, np.ndarray], dossier: Path, *, tons=TONS, journal=print, ouvriers: int = 2) -> dict[int, Path]:
-    """Fabrique et écrit `dossier/instrument-<ton>.ogg` pour chaque ton. pistes : drums, bass, other, (vocals)."""
+def rendre_tons(pistes: dict[str, np.ndarray], dossier: Path, *, tons=TONS, journal=print, ouvriers: int = 2,
+                avant: np.ndarray | None = None) -> dict[int, Path]:
+    """Fabrique et écrit `dossier/instrument-<ton>.ogg` pour chaque ton. pistes : drums, bass, other, (vocals).
+    avant : début à coller devant chaque version (le décompte), le même pour tous les tons."""
     dossier.mkdir(parents=True, exist_ok=True)
     f0 = hauteur_mediane(pistes["bass"]) if "bass" in pistes else None
     journal(f"   basse : {f'{f0:.0f} Hz' if f0 else 'non mesurable'}")
@@ -167,7 +169,8 @@ def rendre_tons(pistes: dict[str, np.ndarray], dossier: Path, *, tons=TONS, jour
 
     def un(n: int) -> tuple[int, Path]:
         chemin = dossier / f"instrument-{cle_ton(n)}.ogg"
-        encoder_opus(rendre_ton(pistes, n, f0), chemin)
+        audio = rendre_ton(pistes, n, f0)
+        encoder_opus(audio if avant is None else np.concatenate([avant, audio], axis=1), chemin)
         return n, chemin
 
     with ThreadPoolExecutor(max_workers=ouvriers) as pool:
