@@ -1,17 +1,18 @@
 @echo off
 rem Double-clic : attend les demandes du back-office (liens YouTube + fabrication complete des karaokes). Laisser la fenetre ouverte.
-rem Environnement Python : .venv a cote de ce fichier s il existe, sinon celui du banc d essai (%USERPROFILE%\venv-bench),
-rem sinon il est cree ici (premiere fois : environ 10 minutes et 3 Go).
+rem Environnement Python, dans cet ordre : celui du banc d essai (%USERPROFILE%\venv-bench) s il contient deja PyTorch et Demucs,
+rem sinon .venv a cote de ce fichier, complete ou cree au besoin (premiere fois : environ 10 minutes et 3 Go).
 cd /d "%~dp0"
+set "PY=%USERPROFILE%\venv-bench\Scripts\python.exe"
+if exist "%PY%" "%PY%" -c "import torch, torchaudio, demucs, librosa, soundfile" 2>nul && goto :pret
 set "PY=.venv\Scripts\python.exe"
-if not exist "%PY%" if exist "%USERPROFILE%\venv-bench\Scripts\python.exe" set "PY=%USERPROFILE%\venv-bench\Scripts\python.exe"
-if not exist "%PY%" (
-  echo Premiere installation : environ 10 minutes et 3 Go...
-  python -m venv .venv || goto :erreur
-  ".venv\Scripts\python.exe" -m pip install -q -U pip
-  ".venv\Scripts\python.exe" -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0 || goto :erreur
-  ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto :erreur
-)
+if exist "%PY%" "%PY%" -c "import torch, torchaudio, demucs, librosa, soundfile" 2>nul && goto :pret
+echo Installation des outils de traitement : environ 10 minutes et 3 Go...
+if not exist "%PY%" python -m venv .venv || goto :erreur
+"%PY%" -m pip install -q -U pip
+"%PY%" -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0 || goto :erreur
+"%PY%" -m pip install -r requirements.txt || goto :erreur
+:pret
 echo Environnement Python : %PY%
 rem Petits complements, installes seulement s ils manquent : telechargement YouTube, notes des accords (Basic Pitch).
 "%PY%" -c "import yt_dlp, certifi" 2>nul || "%PY%" -m pip install -q -U yt-dlp certifi
