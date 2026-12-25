@@ -1,12 +1,26 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { INSTRUMENTS, type ChordSegment, type DrumHit, type Instrument, type MutableInstrument, type Note, type SongNotes } from "@/lib/types";
+import { INSTRUMENTS, type ChordSegment, type DrumHit, type Instrument, type Note, type SongNotes, type TrackName } from "@/lib/types";
 import { transposeChord } from "./chords";
 import { INSTRUMENT_LABELS, InstrumentIcon } from "./InstrumentIcon";
 
 const NAMES = ["Do", "Do#", "Ré", "Mi♭", "Mi", "Fa", "Fa#", "Sol", "La♭", "La", "Si♭", "Si"];
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
 const noteName = (midi: number) => NAMES[((midi % 12) + 12) % 12];
+
+const TRACK_LABELS: Record<string, string> = { drums: "Batterie", bass: "Basse", guitar: "Guitare", piano: "Clavier", other: "Autres", voice: "Voix" };
+
+/** Accord formé par les notes qui sonnent (classes de hauteur) : majeur ou mineur, sinon rien. */
+function chordOf(midis: number[]): string | null {
+  const pcs = [...new Set(midis.map((m) => ((m % 12) + 12) % 12))];
+  if (pcs.length < 3) return null;
+  for (const root of pcs) {
+    const has = (i: number) => pcs.includes((root + i) % 12);
+    if (has(7) && has(4)) return NAMES[root];
+    if (has(7) && has(3)) return `${NAMES[root]} m`;
+  }
+  return null;
+}
 
 const WINDOW = 6; // secondes visibles
 const HEAD = 0.22; // position de la tête de lecture (part de la largeur)
@@ -23,10 +37,11 @@ interface Props {
   pitch: number;
   getTime: () => number;
   loading: boolean;
-  /** Instruments que ce titre permet de couper, celui qui l'est, et la commande. */
-  mutable: MutableInstrument[];
-  muted: MutableInstrument | null;
-  onMute: (instrument: MutableInstrument | null) => void;
+  /** Pistes séparées du titre, celles qui jouent, la commande pour en couper / remettre une, et « mélange en préparation ». */
+  tracks: TrackName[];
+  active: TrackName[];
+  onToggle: (name: TrackName) => void;
+  mixing: boolean;
 }
 
 /**
@@ -34,7 +49,7 @@ interface Props {
  * Instruments à hauteur : rouleau de notes (nom de la note dans chaque barre) + clavier où s'allument les notes jouées.
  * Batterie : trois lignes (charleston, caisse claire, grosse caisse).
  */
-export function MusicianView({ notes, chords, pitch, getTime, loading, mutable, muted, onMute }: Props) {
+export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, active: activeTracks, onToggle, mixing }: Props) {
   const available = useMemo(() => INSTRUMENTS.filter((i) => notes?.instruments[i]), [notes]);
   const [chosen, setChosen] = useState<Instrument | null>(null);
   const inst = chosen && available.includes(chosen) ? chosen : (available[0] ?? null);
@@ -185,7 +200,8 @@ export function MusicianView({ notes, chords, pitch, getTime, loading, mutable, 
       const chord = chords.find((c) => c.start <= t && t < c.end)?.chord_majmin;
       const label =
         (data.mode === "drums" ? "" : [...new Set(active.sort((a, b) => a - b).map(noteName))].join(" · ") || "—") +
-        (chord && chord !== "N" ? `   |   accord : ${transposeChord(chord, pitch)}` : "");
+        (data.mode === "poly" && chordOf(active) ? `   =   ${chordOf(active)}` : "") +
+        (chord && chord !== "N" ? `   |   accord du morceau : ${transposeChord(chord, pitch)}` : "");
       if (label !== lastLabel && nowRef.current) {
         nowRef.current.textContent = label;
         lastLabel = label;
@@ -220,21 +236,24 @@ export function MusicianView({ notes, chords, pitch, getTime, loading, mutable, 
           </button>
         ))}
       </div>
-      {inst && inst !== "voice" && (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-          {(mutable as Instrument[]).includes(inst) ? (
-            <button
-              onClick={() => onMute(muted === inst ? null : (inst as MutableInstrument))}
-              aria-pressed={muted === inst}
-              className={`chip ${muted === inst ? "bg-yellow text-ink" : "bg-white/10"}`}
-            >
-              {muted === inst ? `${INSTRUMENT_LABELS[inst]} coupé(e) : à toi de jouer` : `Couper ${INSTRUMENT_LABELS[inst].toLowerCase()} et jouer à sa place`}
-            </button>
-          ) : (
-            <span className="text-white/50">Ce titre n’a pas de version sans cet instrument.</span>
-          )}
-          {muted && muted !== inst && <span className="text-white/60">({INSTRUMENT_LABELS[muted]} coupé(e))</span>}
-          {muted && pitch !== 0 && <span className="text-white/50">Ton changé : décalage en direct sur cette version.</span>}
+      {tracks.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-sm" role="group" aria-label="Pistes qui jouent">
+          <span className="text-white/60">Son :</span>
+          {tracks.map((t) => {
+            const on = activeTracks.includes(t);
+            return (
+              <button
+                key={t}
+                onClick={() => onToggle(t)}
+                aria-pressed={on}
+                title={on ? `Couper : ${TRACK_LABELS[t]}` : `Remettre : ${TRACK_LABELS[t]}`}
+                className={`chip ${on ? "bg-teal text-ink" : "bg-white/10 text-white/50 line-through"}`}
+              >
+                <InstrumentIcon name={t as Instrument} size={18} /> {TRACK_LABELS[t]}
+              </button>
+            );
+          })}
+          {mixing && <span className="text-yellow">préparation du son…</span>}
         </div>
       )}
       <p ref={nowRef} className="h-7 text-center font-display text-xl font-extrabold text-yellow tabular-nums" aria-live="off" />

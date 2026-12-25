@@ -21,7 +21,7 @@ interface Job {
   error?: string;
   createdAt: number;
   updatedAt: number;
-  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string>; sans?: string[]; pistes?: string[] };
+  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string>; lecteur?: string[]; pistes?: string[] };
 }
 
 function put(url: string, file: File, onProgress: (p: number) => void) {
@@ -291,10 +291,10 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
               Notes (mode musicien) : {Object.entries(job.report.instruments).map(([k, v]) => `${INSTRUMENTS_FR[k] ?? k} ${v}`).join(" · ")}.
             </span>
           )}
-          {job.report.sans !== undefined && (
+          {job.report.lecteur !== undefined && (
             <span className="block text-sm font-normal">
-              Versions sans instrument : {job.report.sans.length ? job.report.sans.map((k) => INSTRUMENTS_FR[k] ?? k).join(", ") : "aucune"}.
-              {job.report.pistes?.length ? ` Pistes séparées enregistrées : ${job.report.pistes.length}.` : ""}
+              Pistes du lecteur (mode musicien) : {job.report.lecteur.length ? job.report.lecteur.map((k) => INSTRUMENTS_FR[k] ?? k).join(", ") : "aucune"}.
+              {job.report.pistes?.length ? ` Pistes d’origine archivées : ${job.report.pistes.length}.` : ""}
             </span>
           )}
           {job.report.aVerifier?.length ? (
@@ -358,8 +358,8 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={archive} onChange={(e) => setArchive(e.target.checked)} className="mt-1 size-4" />
             <span>
-              <strong>Tout enregistrer</strong> : garder aussi la piste séparée de chaque instrument (voix, batterie, basse, guitare, piano, autres) dans le
-              stockage, en qualité d’origine. Environ 150 à 250 Mo par chanson et un envoi plus long ; elles ne sont pas publiées sur le site.
+              <strong>Tout enregistrer</strong> : garder aussi, en plus des pistes du lecteur, la piste de chaque instrument en qualité d’origine (FLAC) dans le
+              stockage. Environ 150 à 250 Mo par chanson et un envoi plus long ; elles ne sont pas publiées sur le site.
             </span>
           </label>
           <button type="button" disabled={!ready || lines < 2 || Boolean(busy)} onClick={start} className="btn-primary disabled:opacity-50">

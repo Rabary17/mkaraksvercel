@@ -68,7 +68,7 @@ export interface KaraokeJob {
   by: string;
   createdAt: number;
   updatedAt: number;
-  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string>; sans?: string[]; pistes?: string[] };
+  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string>; lecteur?: string[]; pistes?: string[] };
 }
 
 const JOBS = "karaokeJobs";

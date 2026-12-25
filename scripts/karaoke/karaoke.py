@@ -109,55 +109,63 @@ def separer(mix: np.ndarray, modele: str = "htdemucs", device: str | None = None
     return sum(v for k, v in pistes.items() if k != "vocals"), voix
 
 
-def _sans_et_pistes(sources: dict, instrumental: np.ndarray, presents: dict, dossier: Path, finition, archiver: bool, journal) -> tuple[dict, dict]:
-    """Pour chaque instrument présent (hors voix) : l'instrumental sans lui, en Opus 48 kbit/s, avec le décompte.
-    Avec `archiver` : la piste seule de chaque source, en FLAC, reculée de la durée du décompte (sans claquements)."""
+def _pistes(sources: dict, instrumental: np.ndarray, presents: dict, dossier: Path, clics, d_decompte: float, archiver: bool, journal) -> tuple[dict, dict]:
+    """Pistes du lecteur (mode musicien) : UN fichier par instrument, que l'appli mélange elle-même.
+
+    drums, bass, guitar, piano : la piste de chaque instrument présent ; other : tout le reste de l'instrumental
+    (vents, cordes, synthés, et les instruments absents ou non séparés), calculé par différence, de sorte que la somme
+    des pistes redonne exactement l'instrumental ; voice : la voix d'origine (coupée par défaut dans l'appli) ;
+    clic : les claquements du décompte, seuls (fichier court). Opus 48 kbit/s, reculées de la durée du décompte.
+
+    Avec `archiver` : la piste de chaque source telle que séparée, en FLAC (qualité d'origine), même calage."""
     import soundfile as sf
 
+    import decompte as dc
     import notes as nt
     import tonalite as tl
 
-    sans: dict[str, Path] = {}
+    def caler(y: np.ndarray) -> np.ndarray:
+        return dc.appliquer(np.zeros((2, 1), dtype=np.float32), d_decompte, y, SR_SEP, avec_clics=False) if d_decompte else y
+
+    lecteur: dict[str, Path] = {}
     ok, raison = tl.disponible()
     if not ok:
-        journal(f"   versions sans instrument ignorées : {raison}")
+        journal(f"   pistes du lecteur ignorées : {raison}")
     else:
-        (dossier / "sans").mkdir(exist_ok=True)
-        for inst in presents:
-            if inst == "voice":  # l'instrumental est déjà sans la voix
-                continue
-            y = sources[nt.SOURCE[inst]]
-            n = min(y.shape[1], instrumental.shape[1])
-            reste = instrumental[:, :n] - y[:, :n]
-            crete = float(np.max(np.abs(reste))) if reste.size else 0.0
-            if crete > 0.98:
-                reste = reste / crete * 0.98
-            chemin = dossier / "sans" / f"instrument-sans-{inst}.ogg"
-            tl.encoder_opus(finition(reste) if finition else reste, chemin)
-            sans[inst] = chemin
-        journal(f"   versions sans instrument : {', '.join(sans) or 'aucune'}")
+        (dossier / "lecteur").mkdir(exist_ok=True)
+        n = instrumental.shape[1]
+        reste = instrumental.copy()
+        for inst in ("drums", "bass", "guitar", "piano"):
+            y = sources.get(nt.SOURCE[inst])
+            if inst not in presents or y is None:
+                continue  # absent ou non séparé : il reste dans « other »
+            y = y[:, :n]
+            reste[:, : y.shape[1]] -= y
+            tl.encoder_opus(caler(y), dossier / "lecteur" / f"{inst}.ogg")
+            lecteur[inst] = dossier / "lecteur" / f"{inst}.ogg"
+        if float(np.max(np.abs(reste))) > 10 ** (-50 / 20) * float(np.max(np.abs(instrumental)) or 1.0):
+            tl.encoder_opus(caler(reste), dossier / "lecteur" / "other.ogg")
+            lecteur["other"] = dossier / "lecteur" / "other.ogg"
+        if "vocals" in sources:
+            tl.encoder_opus(caler(sources["vocals"][:, :n]), dossier / "lecteur" / "voice.ogg")
+            lecteur["voice"] = dossier / "lecteur" / "voice.ogg"
+        if clics is not None and clics.shape[1] > 1:
+            tl.encoder_opus(clics, dossier / "lecteur" / "clic.ogg")
+            lecteur["clic"] = dossier / "lecteur" / "clic.ogg"
+        journal(f"   pistes du lecteur : {', '.join(lecteur)}")
 
-    pistes: dict[str, Path] = {}
+    archive: dict[str, Path] = {}
     if archiver:
-        import decompte as dc
-
         (dossier / "pistes").mkdir(exist_ok=True)
         niveau_fort = max(float(np.max(np.abs(v))) for v in sources.values())
         for nom, y in sources.items():
             if float(np.max(np.abs(y))) < niveau_fort * 10 ** (-50 / 20):  # source vide : rien à garder
                 continue
-            if finition:  # même calage que les fichiers publiés : silence devant, sans les claquements
-                y = dc.appliquer(np.zeros((2, 1), dtype=np.float32), infos_duree(finition), y, SR_SEP, avec_clics=False)
             chemin = dossier / "pistes" / f"{nom}.flac"
-            sf.write(str(chemin), np.clip(y, -1.0, 1.0).T, SR_SEP, format="FLAC", subtype="PCM_16")
-            pistes[nom] = chemin
-        journal(f"   pistes séparées gardées : {', '.join(pistes)}")
-    return sans, pistes
-
-
-def infos_duree(finition) -> float:
-    """Durée (s) que `finition` ajoute devant la musique."""
-    return (finition(np.zeros((2, 1), dtype=np.float32)).shape[1] - 1) / SR_SEP
+            sf.write(str(chemin), np.clip(caler(y), -1.0, 1.0).T, SR_SEP, format="FLAC", subtype="PCM_16")
+            archive[nom] = chemin
+        journal(f"   pistes d'origine gardées : {', '.join(archive)}")
+    return lecteur, archive
 
 
 # ───────────────────── 2. paroles : nettoyage ─────────────────────
@@ -455,7 +463,7 @@ def mp3_vers_karaoke(
     decompte : ajoute au début de l'instrumental un décompte de batteur (4 claquements sur la pulsation) ; paroles et
                accords sont reculés d'autant (decompte.py).
     notes    : enregistre les notes de chaque instrument présent (notes.py), pour le mode musicien du lecteur.
-               Fabrique aussi, pour chaque instrument présent, l'instrumental SANS lui (le musicien joue à sa place).
+               Fabrique aussi les pistes du lecteur : un fichier par instrument, que l'appli mélange (voir _pistes).
     archiver : garde en plus la piste séparée de chaque instrument (FLAC, calée comme le reste), pour plus tard.
     tons     : fabrique aussi l'instrumental dans les 16 tons (−8 … +8), méthode « hybride » (tonalite.py), Opus 48 kbit/s.
     Renvoie un dictionnaire : chemins des fichiers, tonalité, tempo, rapport de qualité.
@@ -538,7 +546,7 @@ def mp3_vers_karaoke(
             journal(f"[5/6] Versions par ton ignorées : {raison}")
 
     instruments: dict = {}
-    fichiers_sans: dict[str, Path] = {}
+    fichiers_lecteur: dict[str, Path] = {}
     fichiers_pistes: dict[str, Path] = {}
     if notes:
         import notes as nt
@@ -555,9 +563,9 @@ def mp3_vers_karaoke(
             transcription = nt.transcrire(sources, mix, journal)
             instruments = transcription.pop("_rapport")
             try:
-                fichiers_sans, fichiers_pistes = _sans_et_pistes(sources, instrumental, transcription["instruments"], dossier, finition, archiver, journal)
+                fichiers_lecteur, fichiers_pistes = _pistes(sources, instrumental, transcription["instruments"], dossier, clics if decompte else None, d_decompte, archiver, journal)
             except Exception as e:  # facultatif : le karaoké et ses notes restent publiables
-                journal(f"   !! versions sans instrument abandonnées : {e}")
+                journal(f"   !! pistes du lecteur abandonnées : {e}")
             del sources
             if d_decompte:
                 nt.decaler(transcription, d_decompte)
@@ -577,7 +585,7 @@ def mp3_vers_karaoke(
         "tons": {str(n): str(c) for n, c in fichiers_tons.items()},
         "etat_tons": etat_tons,
         "decompte": infos_decompte,
-        "sans": {k: str(v) for k, v in fichiers_sans.items()},
+        "lecteur": {k: str(v) for k, v in fichiers_lecteur.items()},
         "pistes": {k: str(v) for k, v in fichiers_pistes.items()},
         "instruments": instruments,
         "notes": str(dossier / "notes.json") if (dossier / "notes.json").exists() else None,

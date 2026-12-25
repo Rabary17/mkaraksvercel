@@ -4,6 +4,17 @@ declare module "soundtouchjs" {
     formattedTimePlayed: string;
     percentagePlayed: number;
   }
+  /** Moteur de transposition, utilisable hors temps réel (voir stem-shift.worker.ts). */
+  export class SoundTouch {
+    pitchSemitones: number;
+    tempo: number;
+    rate: number;
+  }
+  export class SimpleFilter {
+    constructor(source: { extract(target: Float32Array, numFrames: number, position: number): number }, pipe: SoundTouch);
+    /** Remplit `target` (stéréo entrelacé) ; renvoie le nombre d'échantillons par canal écrits, 0 à la fin. */
+    extract(target: Float32Array, numFrames: number): number;
+  }
   export class PitchShifter {
     constructor(context: AudioContext, buffer: AudioBuffer, bufferSize: number, onEnd?: () => void);
     pitchSemitones: number;

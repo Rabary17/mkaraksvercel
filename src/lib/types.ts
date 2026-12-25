@@ -42,8 +42,8 @@ export interface SongMedia {
   tones?: Partial<Record<ToneKind, string>> | null;
   /** Notes de chaque instrument (mode musicien), fabriquées avec le karaoké automatique. */
   notes?: string | null;
-  /** Instrumental SANS tel instrument (le musicien joue à sa place) : { guitar: chemin, drums: chemin… }. */
-  minus?: Partial<Record<MutableInstrument, string>> | null;
+  /** Pistes du lecteur : un fichier par instrument, que l'appli mélange elle-même (mode musicien). */
+  tracks?: Partial<Record<TrackName, string>> | null;
 }
 
 export interface Song {
@@ -85,20 +85,23 @@ export interface SongManifest {
   tones?: Record<string, { src: string; key: string }>;
   /** Notes de chaque instrument (mode musicien) ; absent : la chanson n'en a pas. */
   notes?: { src: string; key: string };
-  /** Instrumental sans tel instrument, au ton d'origine (mode musicien : « couper » cet instrument). */
-  minus?: Partial<Record<MutableInstrument, { src: string; key: string }>>;
+  /** Pistes séparées (mode musicien) : l'appli les mélange, coupe celles qu'on veut et gère la transposition. */
+  tracks?: Partial<Record<TrackName, { src: string; key: string }>>;
 }
 
 /** Instruments du mode musicien, dans l'ordre d'affichage. */
 export const INSTRUMENTS = ["voice", "guitar", "piano", "bass", "drums", "other"] as const;
 export type Instrument = (typeof INSTRUMENTS)[number];
-/** Instruments que le lecteur peut couper (la voix l'est déjà : c'est un karaoké). */
-export const MUTABLE_INSTRUMENTS = ["guitar", "piano", "bass", "drums", "other"] as const;
-export type MutableInstrument = (typeof MUTABLE_INSTRUMENTS)[number];
-/** Dans l'URL /media et l'API du traitement : « m-guitar » = instrumental sans la guitare. */
-export function minusOf(kind: string): MutableInstrument | null {
-  const m = /^m-([a-z]+)$/.exec(kind);
-  return m && (MUTABLE_INSTRUMENTS as readonly string[]).includes(m[1]) ? (m[1] as MutableInstrument) : null;
+/**
+ * Pistes du lecteur, une par instrument. La somme de drums + bass + guitar + piano + other redonne l'instrumental ;
+ * voice est la voix d'origine (coupée par défaut) ; clic contient les claquements du décompte (toujours joué).
+ * Dans l'URL /media et l'API du traitement : « s-guitar ».
+ */
+export const TRACK_NAMES = ["drums", "bass", "guitar", "piano", "other", "voice", "clic"] as const;
+export type TrackName = (typeof TRACK_NAMES)[number];
+export function trackOf(kind: string): TrackName | null {
+  const m = /^s-([a-z]+)$/.exec(kind);
+  return m && (TRACK_NAMES as readonly string[]).includes(m[1]) ? (m[1] as TrackName) : null;
 }
 /** Pistes séparées gardées en archive (« p-drums ») : sources des modèles de séparation. */
 export const STEM_SOURCES = ["vocals", "drums", "bass", "other", "guitar", "piano"] as const;

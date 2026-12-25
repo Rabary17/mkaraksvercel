@@ -67,11 +67,12 @@ Le procédé dépend de l'instrument (voir l'en-tête du fichier). Guitare et pi
 `pip install onnxruntime pretty_midi mir_eval resampy` puis `pip install --no-deps basic-pitch==0.4.0`.
 Sans Basic Pitch, seule la ligne principale de ces instruments est notée. `--sans-notes` saute l'étape.
 
-## Versions sans instrument et archive des pistes
+## Pistes du lecteur et archive
 
-Avec les notes, le programme écrit `sans/instrument-sans-<instrument>.ogg` pour chaque instrument présent : l'instrumental
-moins cet instrument (le musicien joue à sa place). Avec `--archiver` (case « Tout enregistrer » du back-office), il garde
-aussi `pistes/<source>.flac` : la piste seule de chaque source, reculée de la durée du décompte.
+Avec les notes, le programme écrit `lecteur/<piste>.ogg` : une piste par instrument (drums, bass, guitar, piano, other,
+voice, clic), que l'appli mélange elle-même. `other` est l'instrumental moins les autres pistes : la somme redonne
+exactement l'instrumental. Avec `--archiver` (case « Tout enregistrer » du back-office), il garde aussi
+`pistes/<source>.flac` : la piste de chaque source en qualité d'origine, reculée de la durée du décompte.
 
 ## Versions dans chaque ton
 

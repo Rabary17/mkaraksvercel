@@ -179,7 +179,8 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   if (next.audio !== current.audio) {
     delete next.tones;
     delete next.notes;
-    delete next.minus;
+    delete next.tracks;
+    delete next.tracksDraft;
     delete next.stems;
   }
   next.jouable = Boolean(next.audio);
@@ -205,15 +206,29 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
 
 /**
  * Rattache à la chanson un fichier fabriqué par le karaoké automatique, rangé dans une table de la fiche :
- * `tones` (instrumental dans un autre ton), `minus` (instrumental sans un instrument), `stems` (piste séparée archivée).
+ * `tones` (instrumental dans un autre ton), `tracksDraft` (piste du lecteur en cours de dépôt), `stems` (piste archivée).
  */
-export async function setSongFile(id: number, table: "tones" | "minus" | "stems", key: string, path: string): Promise<void> {
+export async function setSongFile(id: number, table: "tones" | "tracksDraft" | "stems", key: string, path: string): Promise<void> {
   const ref = adminDb.collection(SONGS).doc(String(id));
   const snap = await ref.get();
   if (!snap.exists) throw new Error("Chanson introuvable.");
   const d = snap.data() as SongDoc;
   await ref.update(new FieldPath(table, key), path, "modifiedAt", Date.now());
-  if (table !== "stems") revalidateSong(d); // l'archive n'est pas visible sur le site
+  if (table === "tones") revalidateSong(d); // les autres tables ne sont pas visibles sur le site à ce stade
+}
+
+/** Publie d'un bloc les pistes du lecteur déposées : le mélange serait faux s'il en manquait une. */
+export async function publishSongTracks(id: number, names: string[]): Promise<void> {
+  const ref = adminDb.collection(SONGS).doc(String(id));
+  const snap = await ref.get();
+  if (!snap.exists) throw new Error("Chanson introuvable.");
+  const d = snap.data() as SongDoc;
+  const draft = d.tracksDraft ?? {};
+  const missing = names.filter((n) => !(n in draft));
+  if (!names.length || missing.length) throw new Error(`Pistes manquantes : ${missing.join(", ") || "aucune déposée"}.`);
+  const tracks = Object.fromEntries(names.map((n) => [n, draft[n as keyof typeof draft]]));
+  await ref.update({ tracks, tracksDraft: FieldValue.delete(), modifiedAt: Date.now() });
+  revalidateSong(d);
 }
 
 export const setSongTone = (id: number, kind: ToneKind, path: string) => setSongFile(id, "tones", kind, path);

@@ -143,15 +143,19 @@ def executer(job: str, prise_par: str = "") -> int:
                 except Exception as e:  # noqa: BLE001
                     echecs_tons.append(int(n))
                     print(f"   !! ton {n} non publié : {e}", flush=True)
-            # Instrumental sans tel instrument (mode musicien), puis pistes séparées si « tout enregistrer » : facultatifs.
-            sans_ok, pistes_ok = [], []
-            for inst, fichier in r.get("sans", {}).items():
-                etape(f"Publication des versions sans instrument ({inst})…")
-                try:
-                    envoyer(job, f"m-{inst}", Path(fichier))
-                    sans_ok.append(inst)
-                except Exception as e:  # noqa: BLE001
-                    print(f"   !! version sans {inst} non publiée : {e}", flush=True)
+            # Pistes du lecteur (une par instrument, mode musicien), puis archive si « tout enregistrer » : facultatifs.
+            # Tout ou rien pour les pistes du lecteur : il en manquerait une, le mélange serait faux.
+            lecteur_ok, pistes_ok = [], []
+            try:
+                for nom, fichier in r.get("lecteur", {}).items():
+                    etape(f"Publication des pistes du lecteur ({nom})…")
+                    envoyer(job, f"s-{nom}", Path(fichier))
+                    lecteur_ok.append(nom)
+                if lecteur_ok:
+                    appel(job, {"action": "tracks-ready", "names": lecteur_ok})
+            except Exception as e:  # noqa: BLE001
+                lecteur_ok = []
+                print(f"   !! pistes du lecteur non publiées : {e}", flush=True)
             for nom, fichier in r.get("pistes", {}).items():
                 etape(f"Enregistrement des pistes séparées ({nom}, {Path(fichier).stat().st_size // 1_000_000} Mo)…")
                 try:
@@ -171,7 +175,7 @@ def executer(job: str, prise_par: str = "") -> int:
                 "tons": len(r.get("tons", {})) - len(echecs_tons),
                 "tonsAbsents": echecs_tons,
                 "instruments": r.get("instruments", {}),
-                "sans": sans_ok,
+                "lecteur": lecteur_ok,
                 "pistes": pistes_ok,
             },
         })

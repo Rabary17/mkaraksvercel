@@ -2,7 +2,7 @@ import type { SongLite } from "@/lib/library-types";
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { adminDb } from "@/lib/firebase-admin";
-import type { Artist, MutableInstrument, Song, SongMedia, StemSource, ToneKind } from "./types";
+import type { Artist, Song, SongMedia, StemSource, ToneKind, TrackName } from "./types";
 import { buildSearchIndex, type SearchIndex } from "./search-index";
 
 /**
@@ -46,8 +46,9 @@ export interface SongDoc {
   tones?: Partial<Record<ToneKind, string>>;
   /** Notes de chaque instrument (mode musicien). */
   notes?: string;
-  /** Instrumental sans tel instrument (mode musicien). */
-  minus?: Partial<Record<MutableInstrument, string>>;
+  /** Pistes du lecteur (une par instrument). `tracksDraft` : en cours de dépôt, publiées d'un bloc quand tout est là. */
+  tracks?: Partial<Record<TrackName, string>>;
+  tracksDraft?: Partial<Record<TrackName, string>>;
   /** Pistes séparées gardées en archive (option « tout enregistrer ») : fichiers FLAC d'origine, non publiés. */
   stems?: Partial<Record<StemSource, string>>;
   key: string | null;
@@ -76,7 +77,7 @@ export function toSong(d: SongDoc, withLyrics = false): Song {
     genre: d.genre ?? null,
     tones: d.tones ?? null,
     notes: d.notes ?? null,
-    minus: d.minus ?? null,
+    tracks: d.tracks ?? null,
   };
   return { id: d.id, slug: d.slug, title: d.title, lyricsHtml: withLyrics ? d.lyricsHtml : undefined, media };
 }

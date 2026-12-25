@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { setSongFile, setSongNotes, setSongTone, updateSong } from "@/lib/admin-songs";
+import { publishSongTracks, setSongFile, setSongNotes, setSongTone, updateSong } from "@/lib/admin-songs";
 import { gcsResumableSession, signGcsUrl, writerCreds } from "@/lib/gcs";
 import { claimLocalJob, getJob, jobFolder, launchJob, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX, processMedia, processNotes } from "@/lib/media-pipeline";
-import { MEDIA_KINDS, isToneKind, minusOf, stemOf, type MediaKind } from "@/lib/types";
+import { MEDIA_KINDS, TRACK_NAMES, isToneKind, stemOf, trackOf, type MediaKind } from "@/lib/types";
 
 /**
  * Côté « programme de traitement » (GitHub Actions, scripts/karaoke/worker.py).
@@ -50,9 +50,10 @@ export async function POST(req: Request, ctx: Ctx) {
   const job = await load(req, ctx);
   if (job instanceof NextResponse) return job;
   const body = (await req.json().catch(() => ({}))) as {
-    action?: "step" | "upload" | "attach" | "done" | "fail" | "claim" | "source-upload" | "source-ready";
+    action?: "step" | "upload" | "attach" | "tracks-ready" | "done" | "fail" | "claim" | "source-upload" | "source-ready";
     ext?: string;
     kind?: string;
+    names?: unknown;
     path?: string;
     step?: string;
     error?: string;
@@ -62,7 +63,7 @@ export async function POST(req: Request, ctx: Ctx) {
   };
   const tone = body.kind && isToneKind(body.kind) ? body.kind : null; // instrumental déjà décalé (tm3, tp2…)
   const notes = body.kind === "notes"; // notes de chaque instrument (mode musicien)
-  const minus = body.kind ? minusOf(body.kind) : null; // instrumental sans un instrument (m-guitar…)
+  const minus = body.kind ? trackOf(body.kind) : null; // piste du lecteur (s-guitar…)
   const stem = body.kind ? stemOf(body.kind) : null; // piste séparée à archiver (p-drums…)
   const kindOk = tone !== null || notes || minus !== null || stem !== null || Boolean(body.kind && MEDIA_KINDS.includes(body.kind as MediaKind));
 
@@ -109,7 +110,7 @@ export async function POST(req: Request, ctx: Ctx) {
         const path = tone
           ? `${jobFolder(job)}instrumental-${tone}-${stamp}.ogg`
           : minus
-            ? `${jobFolder(job)}instrumental-sans-${minus}-${stamp}.ogg`
+            ? `${jobFolder(job)}piste-${minus}-${stamp}.ogg`
             : stem
               ? `${jobFolder(job)}pistes/${stem}-${stamp}.flac`
               : notes
@@ -131,12 +132,17 @@ export async function POST(req: Request, ctx: Ctx) {
         }
         const result = notes ? await processNotes(path) : await processMedia(tone || minus ? "audio" : (body.kind as MediaKind), path);
         if (notes) await setSongNotes(job.songId, path);
-        else if (minus) await setSongFile(job.songId, "minus", minus, path);
+        else if (minus) await setSongFile(job.songId, "tracksDraft", minus, path);
         else if (tone) await setSongTone(job.songId, tone, path);
         else await updateSong(job.songId, { [body.kind as MediaKind]: path });
         return NextResponse.json({ ok: true, result });
       }
 
+      case "tracks-ready": {
+        const names = (Array.isArray(body.names) ? body.names : []).filter((n): n is string => typeof n === "string" && (TRACK_NAMES as readonly string[]).includes(n));
+        await publishSongTracks(job.songId, names);
+        return NextResponse.json({ ok: true });
+      }
       case "done": {
         const meta: { key?: string; bpm?: string } = {};
         if (body.key) meta.key = String(body.key).slice(0, 40);
