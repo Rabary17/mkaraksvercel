@@ -2,7 +2,7 @@
 import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { PitchShifter as PitchShifterT } from "soundtouchjs";
-import { TONE_MAX, type ChordSegment, type LyricLine, type SongManifest, type SongNotes } from "@/lib/types";
+import { MUTABLE_INSTRUMENTS, TONE_MAX, type ChordSegment, type LyricLine, type MutableInstrument, type SongManifest, type SongNotes } from "@/lib/types";
 import { decodeAudio, decryptJson, decryptMedia } from "@/lib/client/decrypt";
 import { getEncryptedFile, LoginRequiredError, resolveManifest } from "@/lib/client/offline";
 import { setResume } from "@/lib/client/prefs";
@@ -32,6 +32,10 @@ interface PlayerState {
   chords: ChordSegment[];
   /** Notes de chaque instrument (mode musicien) ; null si le titre n'en a pas. */
   notes: SongNotes | null;
+  /** Instruments que ce titre permet de couper (mode musicien), et celui qui l'est. */
+  mutable: MutableInstrument[];
+  muted: MutableInstrument | null;
+  setMuted: (instrument: MutableInstrument | null) => void;
   expanded: boolean;
   setExpanded: (v: boolean) => void;
   play: (item: QueueItem, opts?: { queue?: QueueItem[]; startAt?: number }) => Promise<void>;
@@ -79,6 +83,22 @@ function bestBase(manifest: SongManifest, target: number): number {
   return best;
 }
 
+interface Source {
+  /** « t:3 » = version au ton +3 ; « m:guitar » = instrumental sans la guitare (ton d'origine). */
+  id: string;
+  file: { src: string; key: string } | undefined;
+  /** Ton déjà inclus dans le fichier : le reste est décalé en direct. */
+  baked: number;
+}
+
+/** Fichier à jouer : sans l'instrument coupé s'il y en a un, sinon la version fabriquée la plus proche du ton. */
+function bestSource(manifest: SongManifest, target: number, muted: MutableInstrument | null): Source {
+  const minus = muted ? manifest.minus?.[muted] : undefined;
+  if (muted && minus) return { id: `m:${muted}`, file: minus, baked: 0 };
+  const base = bestBase(manifest, target);
+  return { id: `t:${base}`, file: base === 0 ? manifest.files.audio : manifest.tones?.[String(base)], baked: base };
+}
+
 const PlayerCtx = createContext<PlayerState | null>(null);
 
 export function usePlayer() {
@@ -97,6 +117,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   // (0 = le fichier d'origine), numéro du dernier changement demandé et minuteur de l'anti-rebond.
   const manifestRef = useRef<SongManifest | null>(null);
   const bufTone = useRef(0);
+  const bufId = useRef("t:0"); // fichier qui joue (voir Source)
+  const mutedRef = useRef<MutableInstrument | null>(null);
+  const [muted, setMutedState] = useState<MutableInstrument | null>(null);
+  const [mutable, setMutable] = useState<MutableInstrument[]>([]);
   const swapSeq = useRef(0);
   const swapTimer = useRef<number | null>(null);
   // Copies synchrones de l'état : les boutons peuvent être pressés deux fois dans le même rendu.
@@ -368,13 +392,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const ctx = audioCtx.current;
     const target = pitchRef.current;
     if (!manifest || !ctx || !shifter.current) return;
-    const base = bestBase(manifest, target);
-    if (base === bufTone.current) return; // le meilleur fichier joue déjà (le reste est décalé en direct)
-    const file = base === 0 ? manifest.files.audio : manifest.tones?.[String(base)];
+    const mutedTarget = mutedRef.current;
+    const src = bestSource(manifest, target, mutedTarget);
+    if (src.id === bufId.current) return; // le meilleur fichier joue déjà (le reste est décalé en direct)
+    const file = src.file;
+    const base = src.baked;
     if (!file) return;
     const token = loadToken.current;
     const seq = ++swapSeq.current;
-    const stale = () => token !== loadToken.current || seq !== swapSeq.current || pitchRef.current !== target;
+    const stale = () => token !== loadToken.current || seq !== swapSeq.current || pitchRef.current !== target || mutedRef.current !== mutedTarget;
 
     let next: PitchShifterT;
     try {
@@ -410,6 +436,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         next.percentagePlayed = Math.min(1, pos / next.duration);
         shifter.current = next;
         bufTone.current = base;
+        bufId.current = src.id;
         setDuration(next.duration);
         resetClock(pos);
         if (playing) {
@@ -447,6 +474,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       if (swapTimer.current !== null) window.clearTimeout(swapTimer.current);
       swapTimer.current = null;
       manifestRef.current = null;
+      mutedRef.current = null; // un instrument coupé ne vaut que pour le titre en cours
+      setMutedState(null);
+      setMutable([]);
       stopCurrent();
       setStatus("loading");
       setError(null);
@@ -474,6 +504,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (!audio) throw new Error("Pas d'audio pour ce titre.");
 
         manifestRef.current = manifest;
+        setMutable(MUTABLE_INSTRUMENTS.filter((i) => manifest.minus?.[i]));
 
         // Au ton voulu, on prend la version fabriquée à l'avance (son bien meilleur qu'un décalage en direct) ;
         // sans elle, ou si elle ne se charge pas (hors ligne), on joue l'original et SoundTouch décale.
@@ -505,6 +536,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const s = await makeShifter(decoded, token, baked);
         if (token !== loadToken.current) return;
         bufTone.current = baked;
+        bufId.current = `t:${baked}`;
         shifter.current = s;
         setLyrics(lyr);
         setChords(chd);
@@ -527,7 +559,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         armFadeIn(); // chaque titre démarre en fondu
         s.connect(gain.current);
         setStatus("playing");
-        if (bestBase(manifest, pitchRef.current) !== baked) scheduleToneSwap(); // le ton a changé pendant le chargement
+        if (bestSource(manifest, pitchRef.current, mutedRef.current).id !== bufId.current) scheduleToneSwap(); // le ton a changé pendant le chargement
       } catch (e) {
         if (token !== loadToken.current) return;
         if (e instanceof LoginRequiredError) setStatus("login");
@@ -714,6 +746,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     scheduleToneSwap();
   }, [scheduleToneSwap]);
 
+  const setMuted = useCallback(
+    (instrument: MutableInstrument | null) => {
+      mutedRef.current = instrument;
+      setMutedState(instrument);
+      scheduleToneSwap(); // même mécanique que le changement de ton : on change de fichier à la même position
+    },
+    [scheduleToneSwap],
+  );
+
   return (
     <PlayerCtx.Provider
       value={{
@@ -729,6 +770,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         lyrics,
         chords,
         notes,
+        mutable,
+        muted,
+        setMuted,
         expanded,
         setExpanded,
         play,

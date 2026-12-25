@@ -61,12 +61,14 @@ export interface KaraokeJob {
   /** Où le traitement se fait : sur l'ordinateur de l'administrateur ou sur GitHub (absent : GitHub). */
   runner?: Runner;
   /** Ordinateur qui a pris la demande (traitement local) et nombre de prises : sert à reprendre après une interruption. */
+  /** « Tout enregistrer » : garder aussi la piste séparée de chaque instrument. */
+  archive?: boolean;
   claimedBy?: string;
   attempts?: number;
   by: string;
   createdAt: number;
   updatedAt: number;
-  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string> };
+  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string>; sans?: string[]; pistes?: string[] };
 }
 
 const JOBS = "karaokeJobs";
@@ -87,7 +89,7 @@ export function parseChords(raw: string): JobChord[] {
   });
 }
 
-export async function createJob(input: Pick<KaraokeJob, "songId" | "sourcePath" | "paroles" | "chords" | "by"> & { folder: string; youtubeUrl?: string; runner: Runner }): Promise<KaraokeJob> {
+export async function createJob(input: Pick<KaraokeJob, "songId" | "sourcePath" | "paroles" | "chords" | "by"> & { folder: string; youtubeUrl?: string; runner: Runner; archive?: boolean }): Promise<KaraokeJob> {
   const now = Date.now();
   const id = `${input.songId}-${now.toString(36)}`;
   const { youtubeUrl, ...rest } = input;

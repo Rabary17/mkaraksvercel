@@ -21,7 +21,7 @@ interface Job {
   error?: string;
   createdAt: number;
   updatedAt: number;
-  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string> };
+  report?: { key?: string; bpm?: string; mots?: number; confiance?: number; aVerifier?: { ligne: number; debut: number; texte: string }[]; dureeS?: number; tons?: number; tonsAbsents?: number[]; instruments?: Record<string, string>; sans?: string[]; pistes?: string[] };
 }
 
 function put(url: string, file: File, onProgress: (p: number) => void) {
@@ -60,6 +60,7 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
   const [file, setFile] = useState<File | null>(null);
   const [paroles, setParoles] = useState("");
   const [chords, setChords] = useState("");
+  const [archive, setArchive] = useState(true); // « tout enregistrer » : garder aussi la piste de chaque instrument
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
@@ -118,7 +119,7 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
     if (mode === "youtube") {
       try {
         setBusy("Enregistrement de la demande…");
-        const r = await api<{ job: Job }>("/api/admin/karaoke", { method: "POST", json: { action: "start", songId, youtubeUrl: youtube, paroles, chords } });
+        const r = await api<{ job: Job }>("/api/admin/karaoke", { method: "POST", json: { action: "start", songId, youtubeUrl: youtube, paroles, chords, archive } });
         setJob(r.job);
         setYoutube("");
       } catch (e) {
@@ -137,7 +138,7 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
       });
       await put(uploadUrl, file, (p) => setBusy(`Envoi de la chanson… ${Math.round(p * 100)} %`));
       setBusy("Lancement du traitement…");
-      const r = await api<{ job: Job }>("/api/admin/karaoke", { method: "POST", json: { action: "start", songId, sourcePath: path, paroles, chords } });
+      const r = await api<{ job: Job }>("/api/admin/karaoke", { method: "POST", json: { action: "start", songId, sourcePath: path, paroles, chords, archive } });
       setJob(r.job);
       setFile(null);
     } catch (e) {
@@ -290,6 +291,12 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
               Notes (mode musicien) : {Object.entries(job.report.instruments).map(([k, v]) => `${INSTRUMENTS_FR[k] ?? k} ${v}`).join(" · ")}.
             </span>
           )}
+          {job.report.sans !== undefined && (
+            <span className="block text-sm font-normal">
+              Versions sans instrument : {job.report.sans.length ? job.report.sans.map((k) => INSTRUMENTS_FR[k] ?? k).join(", ") : "aucune"}.
+              {job.report.pistes?.length ? ` Pistes séparées enregistrées : ${job.report.pistes.length}.` : ""}
+            </span>
+          )}
           {job.report.aVerifier?.length ? (
             <span className="mt-1 block text-sm font-normal">
               À écouter en priorité : {job.report.aVerifier.slice(0, 8).map((l) => `${mmss(l.debut)} « ${l.texte.slice(0, 30)} »`).join(" · ")}
@@ -348,6 +355,13 @@ export function AutoKaraokePanel({ songId, lyricsHtml, onFinished }: { songId: n
               placeholder={'[{"start": 0.73, "end": 2.25, "chord_majmin": "D:maj"}, …]  — vide : accords détectés automatiquement'} />
           </div>
           {error && <Notice kind="error">{error}</Notice>}
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={archive} onChange={(e) => setArchive(e.target.checked)} className="mt-1 size-4" />
+            <span>
+              <strong>Tout enregistrer</strong> : garder aussi la piste séparée de chaque instrument (voix, batterie, basse, guitare, piano, autres) dans le
+              stockage, en qualité d’origine. Environ 150 à 250 Mo par chanson et un envoi plus long ; elles ne sont pas publiées sur le site.
+            </span>
+          </label>
           <button type="button" disabled={!ready || lines < 2 || Boolean(busy)} onClick={start} className="btn-primary disabled:opacity-50">
             {busy ?? (mode === "youtube" ? "Envoyer la demande" : "Créer le karaoké")}
           </button>

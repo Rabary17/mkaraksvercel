@@ -74,15 +74,15 @@ def _appel(job: str, corps: dict | None, delai: int) -> dict:
         return json.loads(r.read() or b"{}")
 
 
-def envoyer(job: str, kind: str, fichier: Path) -> None:
+def envoyer(job: str, kind: str, fichier: Path, delai: int = 300) -> None:
     """Dépose un fichier dans le bucket puis demande au site de le publier sur la fiche."""
-    type_mime = {".json": "application/json", ".ogg": "audio/ogg"}.get(fichier.suffix, "audio/mpeg")
+    type_mime = {".json": "application/json", ".ogg": "audio/ogg", ".flac": "audio/flac"}.get(fichier.suffix, "audio/mpeg")
     donnees = fichier.read_bytes()
 
     def deposer() -> str:  # une nouvelle session à chaque essai : une session interrompue ne se rejoue pas telle quelle
         session = appel(job, {"action": "upload", "kind": kind})
         req = urllib.request.Request(session["uploadUrl"], data=donnees, method="PUT", headers={"Content-Type": type_mime})
-        with urllib.request.urlopen(req, timeout=300, context=SSL_CTX) as r:
+        with urllib.request.urlopen(req, timeout=delai, context=SSL_CTX) as r:
             if r.status >= 300:
                 raise RuntimeError(f"Dépôt refusé par le bucket ({r.status}).")
         return session["path"]
@@ -121,7 +121,8 @@ def executer(job: str, prise_par: str = "") -> int:
             _essais(telecharger)
             (dossier / "parole.txt").write_text(demande["paroles"], encoding="utf-8")
             r = mp3_vers_karaoke(source, dossier / "parole.txt", dossier / "sortie", accords_fournis=demande.get("chords"),
-                                 decompte=os.environ.get("KARAOKE_DECOMPTE", "1") != "0", journal=etape)
+                                 decompte=os.environ.get("KARAOKE_DECOMPTE", "1") != "0", archiver=bool(demande.get("archive")),
+                                 journal=etape)
             etape("Publication sur la fiche…")
             sortie = dossier / "sortie"
             for kind, nom in (("lyrics", "lyrics.json"), ("chord", "chord.json"), ("audio", "instrument.mp3")):
@@ -142,6 +143,22 @@ def executer(job: str, prise_par: str = "") -> int:
                 except Exception as e:  # noqa: BLE001
                     echecs_tons.append(int(n))
                     print(f"   !! ton {n} non publié : {e}", flush=True)
+            # Instrumental sans tel instrument (mode musicien), puis pistes séparées si « tout enregistrer » : facultatifs.
+            sans_ok, pistes_ok = [], []
+            for inst, fichier in r.get("sans", {}).items():
+                etape(f"Publication des versions sans instrument ({inst})…")
+                try:
+                    envoyer(job, f"m-{inst}", Path(fichier))
+                    sans_ok.append(inst)
+                except Exception as e:  # noqa: BLE001
+                    print(f"   !! version sans {inst} non publiée : {e}", flush=True)
+            for nom, fichier in r.get("pistes", {}).items():
+                etape(f"Enregistrement des pistes séparées ({nom}, {Path(fichier).stat().st_size // 1_000_000} Mo)…")
+                try:
+                    envoyer(job, f"p-{nom}", Path(fichier), delai=1800)
+                    pistes_ok.append(nom)
+                except Exception as e:  # noqa: BLE001
+                    print(f"   !! piste {nom} non enregistrée : {e}", flush=True)
         p = r["paroles"]
         appel(job, {
             "action": "done",
@@ -154,6 +171,8 @@ def executer(job: str, prise_par: str = "") -> int:
                 "tons": len(r.get("tons", {})) - len(echecs_tons),
                 "tonsAbsents": echecs_tons,
                 "instruments": r.get("instruments", {}),
+                "sans": sans_ok,
+                "pistes": pistes_ok,
             },
         })
         print("Karaoké publié.")

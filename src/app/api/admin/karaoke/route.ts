@@ -41,6 +41,7 @@ export async function POST(req: Request) {
     jobId?: string;
     paroles?: string;
     chords?: string;
+    archive?: boolean;
   };
   // Annuler une demande YouTube qui attend encore le programme du PC (ou un téléchargement resté en plan).
   if (body.action === "cancel") {
@@ -116,10 +117,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: `Traitement automatique non configuré (${missingConfig(runner).join(", ")}) : voir MISE-EN-PROD.md.` }, { status: 503 });
     if (youtube) {
       // Le lien est téléchargé par le programme du PC (youtube_agent.py), qui lance ensuite le traitement.
-      const job = await createJob({ songId: song.id, sourcePath: "", folder, youtubeUrl: youtube.url, paroles, chords, by: admin.email, runner });
+      const job = await createJob({ songId: song.id, sourcePath: "", folder, youtubeUrl: youtube.url, paroles, chords, by: admin.email, runner, archive: body.archive === true });
       return NextResponse.json({ job: { ...job, paroles: undefined, chords: undefined } });
     }
-    const job = await createJob({ songId: song.id, sourcePath: sourcePath!, folder, paroles, chords, by: admin.email, runner });
+    const job = await createJob({ songId: song.id, sourcePath: sourcePath!, folder, paroles, chords, by: admin.email, runner, archive: body.archive === true });
     try {
       await launchJob(job);
     } catch (e) {

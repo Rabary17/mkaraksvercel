@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { INSTRUMENTS, type ChordSegment, type DrumHit, type Instrument, type Note, type SongNotes } from "@/lib/types";
+import { INSTRUMENTS, type ChordSegment, type DrumHit, type Instrument, type MutableInstrument, type Note, type SongNotes } from "@/lib/types";
 import { transposeChord } from "./chords";
 import { INSTRUMENT_LABELS, InstrumentIcon } from "./InstrumentIcon";
 
@@ -23,6 +23,10 @@ interface Props {
   pitch: number;
   getTime: () => number;
   loading: boolean;
+  /** Instruments que ce titre permet de couper, celui qui l'est, et la commande. */
+  mutable: MutableInstrument[];
+  muted: MutableInstrument | null;
+  onMute: (instrument: MutableInstrument | null) => void;
 }
 
 /**
@@ -30,7 +34,7 @@ interface Props {
  * Instruments à hauteur : rouleau de notes (nom de la note dans chaque barre) + clavier où s'allument les notes jouées.
  * Batterie : trois lignes (charleston, caisse claire, grosse caisse).
  */
-export function MusicianView({ notes, chords, pitch, getTime, loading }: Props) {
+export function MusicianView({ notes, chords, pitch, getTime, loading, mutable, muted, onMute }: Props) {
   const available = useMemo(() => INSTRUMENTS.filter((i) => notes?.instruments[i]), [notes]);
   const [chosen, setChosen] = useState<Instrument | null>(null);
   const inst = chosen && available.includes(chosen) ? chosen : (available[0] ?? null);
@@ -216,6 +220,23 @@ export function MusicianView({ notes, chords, pitch, getTime, loading }: Props) 
           </button>
         ))}
       </div>
+      {inst && inst !== "voice" && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+          {(mutable as Instrument[]).includes(inst) ? (
+            <button
+              onClick={() => onMute(muted === inst ? null : (inst as MutableInstrument))}
+              aria-pressed={muted === inst}
+              className={`chip ${muted === inst ? "bg-yellow text-ink" : "bg-white/10"}`}
+            >
+              {muted === inst ? `${INSTRUMENT_LABELS[inst]} coupé(e) : à toi de jouer` : `Couper ${INSTRUMENT_LABELS[inst].toLowerCase()} et jouer à sa place`}
+            </button>
+          ) : (
+            <span className="text-white/50">Ce titre n’a pas de version sans cet instrument.</span>
+          )}
+          {muted && muted !== inst && <span className="text-white/60">({INSTRUMENT_LABELS[muted]} coupé(e))</span>}
+          {muted && pitch !== 0 && <span className="text-white/50">Ton changé : décalage en direct sur cette version.</span>}
+        </div>
+      )}
       <p ref={nowRef} className="h-7 text-center font-display text-xl font-extrabold text-yellow tabular-nums" aria-live="off" />
       <canvas ref={canvas} className="min-h-0 w-full flex-1 rounded-2xl bg-black/25" />
       <p className="text-center text-xs text-white/50">

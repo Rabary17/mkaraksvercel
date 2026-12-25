@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { setSongNotes, setSongTone, updateSong } from "@/lib/admin-songs";
+import { setSongFile, setSongNotes, setSongTone, updateSong } from "@/lib/admin-songs";
 import { gcsResumableSession, signGcsUrl, writerCreds } from "@/lib/gcs";
 import { claimLocalJob, getJob, jobFolder, launchJob, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
 import { SOURCE_PREFIX, processMedia, processNotes } from "@/lib/media-pipeline";
-import { MEDIA_KINDS, isToneKind, type MediaKind, type ToneKind } from "@/lib/types";
+import { MEDIA_KINDS, isToneKind, minusOf, stemOf, type MediaKind } from "@/lib/types";
 
 /**
  * Côté « programme de traitement » (GitHub Actions, scripts/karaoke/worker.py).
@@ -40,6 +40,7 @@ export async function GET(req: Request, ctx: Ctx) {
     songId: job.songId,
     paroles: job.paroles,
     chords: job.chords ? JSON.parse(job.chords) : null,
+    archive: Boolean(job.archive),
     sourceUrl: signGcsUrl(`${SOURCE_PREFIX}${job.sourcePath}`, 3600, "GET", writerCreds()),
     sourceName: job.sourcePath.slice(job.sourcePath.lastIndexOf("/") + 1),
   });
@@ -51,7 +52,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const body = (await req.json().catch(() => ({}))) as {
     action?: "step" | "upload" | "attach" | "done" | "fail" | "claim" | "source-upload" | "source-ready";
     ext?: string;
-    kind?: MediaKind | ToneKind | "notes";
+    kind?: string;
     path?: string;
     step?: string;
     error?: string;
@@ -61,7 +62,9 @@ export async function POST(req: Request, ctx: Ctx) {
   };
   const tone = body.kind && isToneKind(body.kind) ? body.kind : null; // instrumental déjà décalé (tm3, tp2…)
   const notes = body.kind === "notes"; // notes de chaque instrument (mode musicien)
-  const kindOk = tone !== null || notes || Boolean(body.kind && MEDIA_KINDS.includes(body.kind as MediaKind));
+  const minus = body.kind ? minusOf(body.kind) : null; // instrumental sans un instrument (m-guitar…)
+  const stem = body.kind ? stemOf(body.kind) : null; // piste séparée à archiver (p-drums…)
+  const kindOk = tone !== null || notes || minus !== null || stem !== null || Boolean(body.kind && MEDIA_KINDS.includes(body.kind as MediaKind));
 
   try {
     switch (body.action) {
@@ -105,10 +108,14 @@ export async function POST(req: Request, ctx: Ctx) {
         const kind = body.kind as MediaKind;
         const path = tone
           ? `${jobFolder(job)}instrumental-${tone}-${stamp}.ogg`
-          : notes
+          : minus
+            ? `${jobFolder(job)}instrumental-sans-${minus}-${stamp}.ogg`
+            : stem
+              ? `${jobFolder(job)}pistes/${stem}-${stamp}.flac`
+              : notes
             ? `${jobFolder(job)}notes-${stamp}.json`
             : `${jobFolder(job)}${NAMES[kind]}-${stamp}${EXT[kind]}`;
-        const mime = tone ? "audio/ogg" : kind === "audio" ? "audio/mpeg" : "application/json";
+        const mime = stem ? "audio/flac" : tone || minus ? "audio/ogg" : kind === "audio" ? "audio/mpeg" : "application/json";
         const uploadUrl = await gcsResumableSession(`${SOURCE_PREFIX}${path}`, mime, new URL(req.url).origin);
         return NextResponse.json({ uploadUrl, path });
       }
@@ -117,8 +124,14 @@ export async function POST(req: Request, ctx: Ctx) {
         const path = safeObjectPath(body.path);
         if (!kindOk || !path || !path.startsWith(jobFolder(job))) break;
         // conversion + chiffrement, comme un dépôt à la main (un ton arrive déjà en Opus : il est chiffré tel quel)
-        const result = notes ? await processNotes(path) : await processMedia(tone ? "audio" : (body.kind as MediaKind), path);
+        if (stem) {
+          // Archive : le fichier reste tel quel dans le dossier des originaux, il est seulement noté sur la fiche.
+          await setSongFile(job.songId, "stems", stem, path);
+          return NextResponse.json({ ok: true, format: "flac (archive)" });
+        }
+        const result = notes ? await processNotes(path) : await processMedia(tone || minus ? "audio" : (body.kind as MediaKind), path);
         if (notes) await setSongNotes(job.songId, path);
+        else if (minus) await setSongFile(job.songId, "minus", minus, path);
         else if (tone) await setSongTone(job.songId, tone, path);
         else await updateSong(job.songId, { [body.kind as MediaKind]: path });
         return NextResponse.json({ ok: true, result });

@@ -6,6 +6,13 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.15.0 — 25 décembre 2026
+
+- Nouveau : **couper un instrument et jouer à sa place**. À la création automatique, le programme fabrique, pour chaque instrument présent (guitare, piano, basse, batterie, autres), l'instrumental **sans lui** (Opus 48 kbit/s, avec le décompte). Dans le mode musicien du lecteur, un bouton « Couper … et jouer à sa place » bascule sur cette version, à la même position ; les notes de l'instrument restent à l'écran. Ces versions existent au ton d'origine : si le ton est changé pendant qu'un instrument est coupé, le décalage se fait en direct (moins bon au-delà de 2 ou 3 demi-tons). La coupure est levée au titre suivant.
+- Nouveau : option **« Tout enregistrer »** dans « Créer le karaoké automatiquement » (cochée par défaut) : la piste séparée de chaque instrument (voix, batterie, basse, guitare, piano, autres) est gardée dans le stockage, en FLAC, calée comme les fichiers publiés, et notée sur la fiche (`stems`). Environ 150 à 250 Mo par chanson. Ces pistes ne sont ni publiées ni servies par le site ; elles serviront à refaire des versions sans retraiter la chanson.
+- Le rapport du back-office liste les versions sans instrument publiées et le nombre de pistes enregistrées. Remplacer l'audio d'une chanson efface ces versions de la fiche.
+- Limites : guitare et piano viennent du modèle à 6 sources, il peut rester un peu de l'instrument coupé ; non essayé sur une vraie chanson. Les versions sans instrument ne sont pas dans les téléchargements hors ligne.
+
 ## 1.14.1 — 24 décembre 2026
 
 Relecture complète des nouveautés 1.11 à 1.14 ; corrections :

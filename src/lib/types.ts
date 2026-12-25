@@ -42,6 +42,8 @@ export interface SongMedia {
   tones?: Partial<Record<ToneKind, string>> | null;
   /** Notes de chaque instrument (mode musicien), fabriquées avec le karaoké automatique. */
   notes?: string | null;
+  /** Instrumental SANS tel instrument (le musicien joue à sa place) : { guitar: chemin, drums: chemin… }. */
+  minus?: Partial<Record<MutableInstrument, string>> | null;
 }
 
 export interface Song {
@@ -83,11 +85,29 @@ export interface SongManifest {
   tones?: Record<string, { src: string; key: string }>;
   /** Notes de chaque instrument (mode musicien) ; absent : la chanson n'en a pas. */
   notes?: { src: string; key: string };
+  /** Instrumental sans tel instrument, au ton d'origine (mode musicien : « couper » cet instrument). */
+  minus?: Partial<Record<MutableInstrument, { src: string; key: string }>>;
 }
 
 /** Instruments du mode musicien, dans l'ordre d'affichage. */
 export const INSTRUMENTS = ["voice", "guitar", "piano", "bass", "drums", "other"] as const;
 export type Instrument = (typeof INSTRUMENTS)[number];
+/** Instruments que le lecteur peut couper (la voix l'est déjà : c'est un karaoké). */
+export const MUTABLE_INSTRUMENTS = ["guitar", "piano", "bass", "drums", "other"] as const;
+export type MutableInstrument = (typeof MUTABLE_INSTRUMENTS)[number];
+/** Dans l'URL /media et l'API du traitement : « m-guitar » = instrumental sans la guitare. */
+export function minusOf(kind: string): MutableInstrument | null {
+  const m = /^m-([a-z]+)$/.exec(kind);
+  return m && (MUTABLE_INSTRUMENTS as readonly string[]).includes(m[1]) ? (m[1] as MutableInstrument) : null;
+}
+/** Pistes séparées gardées en archive (« p-drums ») : sources des modèles de séparation. */
+export const STEM_SOURCES = ["vocals", "drums", "bass", "other", "guitar", "piano"] as const;
+export type StemSource = (typeof STEM_SOURCES)[number];
+export function stemOf(kind: string): StemSource | null {
+  const m = /^p-([a-z]+)$/.exec(kind);
+  return m && (STEM_SOURCES as readonly string[]).includes(m[1]) ? (m[1] as StemSource) : null;
+}
+
 /** [début s, durée s, note MIDI] */
 export type Note = [number, number, number];
 /** [instant s, k = grosse caisse | s = caisse claire | h = charleston] */

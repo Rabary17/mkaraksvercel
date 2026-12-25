@@ -4,7 +4,7 @@ import { getSongById } from "@/lib/catalogue";
 import { gcsGeneration } from "@/lib/gcs";
 import { deriveFileKey, encryptedObjectName, mediaVersion, safeObjectPath } from "@/lib/media-keys";
 import { env } from "@/lib/env";
-import { MEDIA_KINDS, toneOf, type SongManifest } from "@/lib/types";
+import { MEDIA_KINDS, MUTABLE_INSTRUMENTS, toneOf, type SongManifest } from "@/lib/types";
 
 /**
  * Remet au lecteur, pour un utilisateur connecté, les adresses /media et les clés AES des 3 fichiers.
@@ -40,6 +40,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     tones[String(n)] = { src: `/media/${id}/${kind}?v=${mediaVersion(path)}`, key: deriveFileKey(path).toString("base64") };
   }
 
+  const minus: NonNullable<SongManifest["minus"]> = {};
+  for (const inst of MUTABLE_INSTRUMENTS) {
+    const path = safeObjectPath(song.media.minus?.[inst]);
+    if (path) minus[inst] = { src: `/media/${id}/m-${inst}?v=${mediaVersion(path)}`, key: deriveFileKey(path).toString("base64") };
+  }
   const notesPath = safeObjectPath(song.media.notes);
 
   const manifest: SongManifest = {
@@ -50,6 +55,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     offlineUntil: Date.now() + env.offlineKeyDays * 86_400_000,
     files,
     ...(Object.keys(tones).length ? { tones } : {}),
+    ...(Object.keys(minus).length ? { minus } : {}),
     ...(notesPath ? { notes: { src: `/media/${id}/notes?v=${mediaVersion(notesPath)}`, key: deriveFileKey(notesPath).toString("base64") } } : {}),
   };
   return NextResponse.json(manifest, { headers: { "Cache-Control": "private, no-store" } });

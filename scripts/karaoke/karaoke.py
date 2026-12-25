@@ -109,6 +109,57 @@ def separer(mix: np.ndarray, modele: str = "htdemucs", device: str | None = None
     return sum(v for k, v in pistes.items() if k != "vocals"), voix
 
 
+def _sans_et_pistes(sources: dict, instrumental: np.ndarray, presents: dict, dossier: Path, finition, archiver: bool, journal) -> tuple[dict, dict]:
+    """Pour chaque instrument présent (hors voix) : l'instrumental sans lui, en Opus 48 kbit/s, avec le décompte.
+    Avec `archiver` : la piste seule de chaque source, en FLAC, reculée de la durée du décompte (sans claquements)."""
+    import soundfile as sf
+
+    import notes as nt
+    import tonalite as tl
+
+    sans: dict[str, Path] = {}
+    ok, raison = tl.disponible()
+    if not ok:
+        journal(f"   versions sans instrument ignorées : {raison}")
+    else:
+        (dossier / "sans").mkdir(exist_ok=True)
+        for inst in presents:
+            if inst == "voice":  # l'instrumental est déjà sans la voix
+                continue
+            y = sources[nt.SOURCE[inst]]
+            n = min(y.shape[1], instrumental.shape[1])
+            reste = instrumental[:, :n] - y[:, :n]
+            crete = float(np.max(np.abs(reste))) if reste.size else 0.0
+            if crete > 0.98:
+                reste = reste / crete * 0.98
+            chemin = dossier / "sans" / f"instrument-sans-{inst}.ogg"
+            tl.encoder_opus(finition(reste) if finition else reste, chemin)
+            sans[inst] = chemin
+        journal(f"   versions sans instrument : {', '.join(sans) or 'aucune'}")
+
+    pistes: dict[str, Path] = {}
+    if archiver:
+        import decompte as dc
+
+        (dossier / "pistes").mkdir(exist_ok=True)
+        niveau_fort = max(float(np.max(np.abs(v))) for v in sources.values())
+        for nom, y in sources.items():
+            if float(np.max(np.abs(y))) < niveau_fort * 10 ** (-50 / 20):  # source vide : rien à garder
+                continue
+            if finition:  # même calage que les fichiers publiés : silence devant, sans les claquements
+                y = dc.appliquer(np.zeros((2, 1), dtype=np.float32), infos_duree(finition), y, SR_SEP, avec_clics=False)
+            chemin = dossier / "pistes" / f"{nom}.flac"
+            sf.write(str(chemin), np.clip(y, -1.0, 1.0).T, SR_SEP, format="FLAC", subtype="PCM_16")
+            pistes[nom] = chemin
+        journal(f"   pistes séparées gardées : {', '.join(pistes)}")
+    return sans, pistes
+
+
+def infos_duree(finition) -> float:
+    """Durée (s) que `finition` ajoute devant la musique."""
+    return (finition(np.zeros((2, 1), dtype=np.float32)).shape[1] - 1) / SR_SEP
+
+
 # ───────────────────── 2. paroles : nettoyage ─────────────────────
 
 ETIQUETTE = re.compile(
@@ -389,6 +440,7 @@ def mp3_vers_karaoke(
     tons: bool = True,
     decompte: bool = True,
     notes: bool = True,
+    archiver: bool = False,
     journal=print,
 ) -> dict:
     """
@@ -403,6 +455,8 @@ def mp3_vers_karaoke(
     decompte : ajoute au début de l'instrumental un décompte de batteur (4 claquements sur la pulsation) ; paroles et
                accords sont reculés d'autant (decompte.py).
     notes    : enregistre les notes de chaque instrument présent (notes.py), pour le mode musicien du lecteur.
+               Fabrique aussi, pour chaque instrument présent, l'instrumental SANS lui (le musicien joue à sa place).
+    archiver : garde en plus la piste séparée de chaque instrument (FLAC, calée comme le reste), pour plus tard.
     tons     : fabrique aussi l'instrumental dans les 16 tons (−8 … +8), méthode « hybride » (tonalite.py), Opus 48 kbit/s.
     Renvoie un dictionnaire : chemins des fichiers, tonalité, tempo, rapport de qualité.
     """
@@ -484,6 +538,8 @@ def mp3_vers_karaoke(
             journal(f"[5/6] Versions par ton ignorées : {raison}")
 
     instruments: dict = {}
+    fichiers_sans: dict[str, Path] = {}
+    fichiers_pistes: dict[str, Path] = {}
     if notes:
         import notes as nt
 
@@ -497,8 +553,12 @@ def mp3_vers_karaoke(
             except Exception as e:
                 journal(f"   guitare et piano non séparés ({e}) : ils restent dans « autres »")
             transcription = nt.transcrire(sources, mix, journal)
-            del sources
             instruments = transcription.pop("_rapport")
+            try:
+                fichiers_sans, fichiers_pistes = _sans_et_pistes(sources, instrumental, transcription["instruments"], dossier, finition, archiver, journal)
+            except Exception as e:  # facultatif : le karaoké et ses notes restent publiables
+                journal(f"   !! versions sans instrument abandonnées : {e}")
+            del sources
             if d_decompte:
                 nt.decaler(transcription, d_decompte)
             if transcription["instruments"]:
@@ -517,6 +577,8 @@ def mp3_vers_karaoke(
         "tons": {str(n): str(c) for n, c in fichiers_tons.items()},
         "etat_tons": etat_tons,
         "decompte": infos_decompte,
+        "sans": {k: str(v) for k, v in fichiers_sans.items()},
+        "pistes": {k: str(v) for k, v in fichiers_pistes.items()},
         "instruments": instruments,
         "notes": str(dossier / "notes.json") if (dossier / "notes.json").exists() else None,
         "paroles": rapport,
@@ -548,6 +610,7 @@ def main() -> int:
     ap.add_argument("--modele", default="htdemucs", help="modèle Demucs (htdemucs, htdemucs_ft plus fin mais 4x plus lent)")
     ap.add_argument("--langue", default="mg", help="langue pour la transcription automatique, si aucune parole n'est fournie")
     ap.add_argument("--sans-decompte", action="store_true", help="n'ajoute pas le décompte de batteur au début")
+    ap.add_argument("--archiver", action="store_true", help="garde aussi la piste séparée de chaque instrument (FLAC)")
     ap.add_argument("--sans-notes", action="store_true", help="n'enregistre pas les notes des instruments (mode musicien)")
     ap.add_argument("--sans-tons", action="store_true", help="ne fabrique pas les versions dans chaque ton (plus rapide)")
     ap.add_argument("--refaire", action="store_true", help="retraiter même si lyrics.json existe déjà")
@@ -555,7 +618,7 @@ def main() -> int:
 
     entree = Path(a.entree)
     if entree.is_file():
-        mp3_vers_karaoke(entree, a.paroles, a.sortie, modele=a.modele, langue=a.langue, tons=not a.sans_tons, decompte=not a.sans_decompte, notes=not a.sans_notes)
+        mp3_vers_karaoke(entree, a.paroles, a.sortie, modele=a.modele, langue=a.langue, tons=not a.sans_tons, decompte=not a.sans_decompte, notes=not a.sans_notes, archiver=a.archiver)
         return 0
     echecs = 0
     for mp3 in _chansons(entree):
@@ -565,7 +628,7 @@ def main() -> int:
             continue
         print(f"\n=== {mp3.parent.name} / {mp3.name}")
         try:
-            mp3_vers_karaoke(mp3, None, dossier, modele=a.modele, langue=a.langue, tons=not a.sans_tons, decompte=not a.sans_decompte, notes=not a.sans_notes)
+            mp3_vers_karaoke(mp3, None, dossier, modele=a.modele, langue=a.langue, tons=not a.sans_tons, decompte=not a.sans_decompte, notes=not a.sans_notes, archiver=a.archiver)
         except Exception as e:  # une chanson en échec n'arrête pas le lot
             echecs += 1
             print(f"!! échec : {e}")

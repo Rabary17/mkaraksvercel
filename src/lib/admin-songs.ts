@@ -179,6 +179,8 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   if (next.audio !== current.audio) {
     delete next.tones;
     delete next.notes;
+    delete next.minus;
+    delete next.stems;
   }
   next.jouable = Boolean(next.audio);
   next.modifiedAt = Date.now();
@@ -201,15 +203,20 @@ export async function updateSong(id: number, input: SongInput): Promise<SongDoc>
   return next;
 }
 
-/** Rattache à la chanson l'instrumental pré-calculé dans un autre ton (fabriqué par le karaoké automatique). */
-export async function setSongTone(id: number, kind: ToneKind, path: string): Promise<void> {
+/**
+ * Rattache à la chanson un fichier fabriqué par le karaoké automatique, rangé dans une table de la fiche :
+ * `tones` (instrumental dans un autre ton), `minus` (instrumental sans un instrument), `stems` (piste séparée archivée).
+ */
+export async function setSongFile(id: number, table: "tones" | "minus" | "stems", key: string, path: string): Promise<void> {
   const ref = adminDb.collection(SONGS).doc(String(id));
   const snap = await ref.get();
   if (!snap.exists) throw new Error("Chanson introuvable.");
   const d = snap.data() as SongDoc;
-  await ref.update(new FieldPath("tones", kind), path, "modifiedAt", Date.now());
-  revalidateSong(d);
+  await ref.update(new FieldPath(table, key), path, "modifiedAt", Date.now());
+  if (table !== "stems") revalidateSong(d); // l'archive n'est pas visible sur le site
 }
+
+export const setSongTone = (id: number, kind: ToneKind, path: string) => setSongFile(id, "tones", kind, path);
 
 /** Rattache à la chanson le fichier des notes de chaque instrument (mode musicien). */
 export async function setSongNotes(id: number, path: string): Promise<void> {
