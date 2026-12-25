@@ -19,7 +19,9 @@ envoyées à GitHub depuis la fiche. Utilise seulement des chansons dont tu as l
 from __future__ import annotations
 
 import argparse
+import os
 import platform
+import subprocess
 import sys
 import threading
 import time
@@ -92,7 +94,11 @@ def main() -> int:
         return 2
     if not capable:
         print("→ Cet ordinateur ne fera que les téléchargements YouTube. Lance agent.bat pour installer le traitement.")
-    import worker  # après .agent.env : lit SITE_URL et KARAOKE_WORKER_TOKEN
+    # Chaque fabrication tourne dans un programme à part (worker.py) : une mise à jour des fichiers du traitement
+    # vaut dès la demande suivante, sans relancer cette fenêtre. Les réglages de .agent.env lui sont transmis.
+    ici = Path(__file__).parent
+    environnement = {**os.environ, "SITE_URL": yt.SITE, "KARAOKE_WORKER_TOKEN": yt.TOKEN, "PYTHONIOENCODING": "utf-8"}
+    version = (ici / "agent.py").stat().st_mtime
 
     print(f"Site : {yt.SITE}" + ("" if a.once else " — en attente de demandes (Ctrl+C pour arrêter)"))
     occupe = threading.Event()
@@ -129,7 +135,7 @@ def main() -> int:
                     occupe.set()
                     debut = time.time()
                     try:
-                        code = worker.executer(d["id"], prise_par=NOM)
+                        code = subprocess.run([sys.executable, str(ici / "worker.py"), d["id"], NOM], env=environnement, cwd=str(ici)).returncode
                     finally:
                         occupe.clear()
                     if code != 3:
@@ -138,6 +144,10 @@ def main() -> int:
                 print("Rien en attente.")
                 return 0
             if rien:
+                # Ce programme lui-même a été mis à jour sur le disque : il se relance tout seul, au repos.
+                if (ici / "agent.py").stat().st_mtime != version:
+                    print("\nMise à jour du programme : relance…", flush=True)
+                    return 75  # agent.bat relance le programme quand il se termine avec ce code
                 time.sleep(a.intervalle)
     finally:
         arret.set()

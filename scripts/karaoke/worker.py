@@ -191,10 +191,10 @@ def executer(job: str, prise_par: str = "") -> int:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or not TOKEN:
-        print("Usage : KARAOKE_WORKER_TOKEN=… python worker.py <demande>")
+    if len(sys.argv) not in (2, 3) or not TOKEN:
+        print("Usage : KARAOKE_WORKER_TOKEN=… python worker.py <demande> [nom de l'ordinateur qui la prend]")
         return 2
-    return executer(sys.argv[1])
+    return executer(sys.argv[1], prise_par=sys.argv[2] if len(sys.argv) == 3 else "")
 
 
 if __name__ == "__main__":

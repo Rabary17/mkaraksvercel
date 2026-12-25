@@ -231,6 +231,11 @@ export async function publishSongTracks(id: number, names: string[]): Promise<vo
   revalidateSong(d);
 }
 
+/** Note sur la fiche la chanson complète d'origine dont le karaoké vient d'être fabriqué. */
+export async function setSongOriginal(id: number, path: string): Promise<void> {
+  await adminDb.collection(SONGS).doc(String(id)).update({ original: path, modifiedAt: Date.now() });
+}
+
 export const setSongTone = (id: number, kind: ToneKind, path: string) => setSongFile(id, "tones", kind, path);
 
 /** Rattache à la chanson le fichier des notes de chaque instrument (mode musicien). */

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { publishSongTracks, setSongFile, setSongNotes, setSongTone, updateSong } from "@/lib/admin-songs";
+import { publishSongTracks, setSongFile, setSongNotes, setSongOriginal, setSongTone, updateSong } from "@/lib/admin-songs";
 import { gcsResumableSession, signGcsUrl, writerCreds } from "@/lib/gcs";
 import { claimLocalJob, getJob, jobFolder, launchJob, patchJob, workerAllowed, type KaraokeJob } from "@/lib/karaoke-jobs";
 import { safeObjectPath } from "@/lib/media-keys";
@@ -148,6 +148,7 @@ export async function POST(req: Request, ctx: Ctx) {
         if (body.key) meta.key = String(body.key).slice(0, 40);
         if (body.bpm) meta.bpm = String(body.bpm).slice(0, 8);
         if (Object.keys(meta).length) await updateSong(job.songId, meta);
+        if (job.sourcePath) await setSongOriginal(job.songId, job.sourcePath).catch((e) => console.error("[worker/karaoke] original", e));
         await patchJob(job.id, { status: "done", step: "Terminé", error: "", report: body.report ?? {} });
         return NextResponse.json({ ok: true });
       }

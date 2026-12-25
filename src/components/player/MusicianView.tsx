@@ -198,10 +198,11 @@ export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, a
 
       // note(s) et accord du moment, en texte (mis à jour seulement quand ça change)
       const chord = chords.find((c) => c.start <= t && t < c.end)?.chord_majmin;
+      const own = data.chords?.find((c) => c[0] <= t && t < c[1])?.[2]; // accord de la piste choisie, calculé à la fabrication
       const label =
         (data.mode === "drums" ? "" : [...new Set(active.sort((a, b) => a - b).map(noteName))].join(" · ") || "—") +
-        (data.mode === "poly" && chordOf(active) ? `   =   ${chordOf(active)}` : "") +
-        (chord && chord !== "N" ? `   |   accord du morceau : ${transposeChord(chord, pitch)}` : "");
+        (own ? `   |   accord ${INSTRUMENT_LABELS[inst!].toLowerCase()} : ${transposeChord(own, pitch)}` : data.mode === "poly" && chordOf(active) ? `   =   ${chordOf(active)}` : "") +
+        (chord && chord !== "N" ? `   |   morceau : ${transposeChord(chord, pitch)}` : "");
       if (label !== lastLabel && nowRef.current) {
         nowRef.current.textContent = label;
         lastLabel = label;
@@ -209,7 +210,7 @@ export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, a
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [data, pitch, getTime, chords]);
+  }, [data, pitch, getTime, chords, inst]);
 
   if (!notes || available.length === 0) {
     return (

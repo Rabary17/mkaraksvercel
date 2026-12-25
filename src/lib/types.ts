@@ -119,6 +119,8 @@ export interface InstrumentNotes {
   mode: "mono" | "poly" | "drums";
   notes?: Note[];
   hits?: DrumHit[];
+  /** Accords de cette piste : [début s, fin s, "C:maj"]. */
+  chords?: [number, number, string][];
 }
 /** Contenu de notes.json (scripts/karaoke/notes.py). Les notes sont dans le ton d'origine. */
 export interface SongNotes {

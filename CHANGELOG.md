@@ -6,6 +6,13 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.17.0 — 25 décembre 2026
+
+- Correctif : **le premier traitement réel sur l'ordinateur (Ravitoto, Bolo) a échoué** à l'écriture de l'instrumental, après la séparation, le calage des paroles et les accords : ffmpeg ne trouvait plus le dossier temporaire de sortie (« No such file or directory », sous Windows). Désormais ffmpeg ne lit ni n'écrit plus aucun fichier temporaire : MP3, Opus et transposition passent par ses tuyaux d'entrée et de sortie, et c'est Python qui écrit les fichiers, en recréant le dossier s'il a disparu (avec un message). La cause exacte de la disparition du dossier n'est pas établie.
+- **Programme de l'ordinateur** : chaque fabrication tourne maintenant dans un programme à part, si bien qu'une mise à jour des fichiers du traitement vaut dès la demande suivante ; et quand `agent.py` lui-même est mis à jour, la fenêtre se relance toute seule, au repos. (La fenêtre déjà ouverte avec l'ancienne version doit être fermée et relancée une dernière fois.)
+- Nouveau : **la fiche affiche la chanson d'origine** (complète, voix comprise) comme source de tout le reste, avec la liste des pistes fabriquées ; la case « Audio instrumental » devient « Instrumental (fabriqué, sans la voix) ».
+- Nouveau : **accords de chaque piste**. Le traitement calcule les accords de chaque piste présente (guitare, clavier, basse, autres) sur la pulsation du morceau entier ; ils sont rangés avec les notes de l'instrument. Le mode musicien affiche l'accord de l'instrument choisi, transposé, à côté de celui du morceau. `chord.json` garde les accords du morceau entier (affichage au-dessus des paroles).
+
 ## 1.16.0 — 25 décembre 2026
 
 - Changement de principe pour le mode musicien : **le lecteur reçoit les vraies pistes, une par instrument, et fait lui-même le mélange**. À la création automatique, le programme publie batterie, basse, guitare, clavier, « autres » (tout le reste : vents, cordes, synthés, et les instruments absents ou non séparés), la voix d'origine et le décompte seul, en Opus 48 kbit/s. « Autres » est calculé par différence : la somme des pistes instrumentales redonne exactement l'instrumental. Les pistes sont publiées d'un bloc (s'il en manquait une, le mélange serait faux). Les versions « sans tel instrument » de la 1.15.0 ne sont plus fabriquées.

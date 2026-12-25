@@ -87,13 +87,11 @@ def decaler(y: np.ndarray, demi_tons: int, profil: str = "melange") -> np.ndarra
     if demi_tons == 0:
         return y
     n = y.shape[1]
-    with tempfile.TemporaryDirectory() as t:
-        e, s = Path(t) / "e.wav", Path(t) / "s.wav"
-        sf.write(str(e), y.T, SR, subtype="FLOAT")
-        _run([_ffmpeg("rubberband"), "-v", "error", "-y", "-i", str(e),
-              "-af", f"rubberband=pitch={2 ** (demi_tons / 12):.6f}:{PROFILS[profil]}", "-c:a", "pcm_f32le", str(s)])
-        z, _ = sf.read(str(s), dtype="float32", always_2d=True)
-    z = z.T
+    # Tout passe par les tuyaux d'entrée et de sortie de ffmpeg : aucun fichier temporaire partagé avec lui.
+    r = _run([_ffmpeg("rubberband"), "-v", "error", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-",
+              "-af", f"rubberband=pitch={2 ** (demi_tons / 12):.6f}:{PROFILS[profil]}", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"],
+             np.ascontiguousarray(y.T, dtype=np.float32).tobytes())
+    z = np.frombuffer(r.stdout, dtype=np.float32).reshape(-1, 2).T
     return np.pad(z, ((0, 0), (0, max(0, n - z.shape[1]))))[:, :n]
 
 
@@ -140,8 +138,12 @@ def _somme(pistes: list[np.ndarray], reference: np.ndarray) -> np.ndarray:
 def encoder_opus(audio: np.ndarray, chemin: Path, debit: str = DEBIT_OPUS) -> None:
     """audio : (2, n) float32 à 44,1 kHz → ogg/opus."""
     pcm = np.clip(audio, -1.0, 1.0).astype(np.float32).T.tobytes()
-    _run([_ffmpeg(), "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-vn", "-map_metadata", "-1",
-          "-c:a", "libopus", "-b:a", debit, "-vbr", "on", "-application", "audio", "-ac", "2", "-f", "ogg", str(chemin)], pcm)
+    r = _run([_ffmpeg(), "-v", "error", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-vn", "-map_metadata", "-1",
+              "-c:a", "libopus", "-b:a", debit, "-vbr", "on", "-application", "audio", "-ac", "2", "-f", "ogg", "-"], pcm)
+    if not r.stdout:
+        raise RuntimeError(f"Encodage Opus vide pour {chemin.name}.")
+    chemin.parent.mkdir(parents=True, exist_ok=True)  # Python écrit lui-même (voir ecrire_mp3 dans karaoke.py)
+    chemin.write_bytes(r.stdout)
 
 
 def rendre_ton(pistes: dict[str, np.ndarray], n: int, f0: float | None) -> np.ndarray:

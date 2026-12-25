@@ -101,7 +101,7 @@ const NOTE_INSTRUMENTS = ["voice", "guitar", "piano", "bass", "drums", "other"];
 /** Notes des instruments (mode musicien) : vérifiées, allégées, gzip, chiffrées. */
 export async function processNotes(path: string): Promise<ProcessResult> {
   const original = await gcsGet(`${SOURCE_PREFIX}${path}`);
-  let json: { instruments?: Record<string, { mode?: string; notes?: unknown[]; hits?: unknown[] }> };
+  let json: { instruments?: Record<string, { mode?: string; notes?: unknown[]; hits?: unknown[]; chords?: unknown[] }> };
   try {
     json = JSON.parse(original.toString("utf8"));
   } catch {
@@ -118,7 +118,10 @@ export async function processNotes(path: string): Promise<ProcessResult> {
       const notes = (inst.notes ?? []).filter(
         (n): n is [number, number, number] => Array.isArray(n) && n.length >= 3 && n.slice(0, 3).every((x) => typeof x === "number" && Number.isFinite(x)) && n[2] >= 0 && n[2] <= 127,
       );
-      if (notes.length) out[name] = { mode: inst.mode, notes: notes.slice(0, 20000).map((n) => [n[0], n[1], Math.round(n[2])]) };
+      const chords = (inst.chords ?? []).filter(
+        (c): c is [number, number, string] => Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number" && typeof c[2] === "string" && /^[A-G][#b]?:(maj|min)$/.test(c[2]),
+      );
+      if (notes.length) out[name] = { mode: inst.mode, notes: notes.slice(0, 20000).map((n) => [n[0], n[1], Math.round(n[2])]), ...(chords.length ? { chords: chords.slice(0, 5000) } : {}) };
     }
   }
   if (!Object.keys(out).length) throw new Error("Le fichier des notes ne contient aucun instrument.");

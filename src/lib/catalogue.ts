@@ -46,6 +46,8 @@ export interface SongDoc {
   tones?: Partial<Record<ToneKind, string>>;
   /** Notes de chaque instrument (mode musicien). */
   notes?: string;
+  /** Chanson complète d'origine (voix comprise), d'où tout le reste est fabriqué. Dossier des originaux, non publié. */
+  original?: string;
   /** Pistes du lecteur (une par instrument). `tracksDraft` : en cours de dépôt, publiées d'un bloc quand tout est là. */
   tracks?: Partial<Record<TrackName, string>>;
   tracksDraft?: Partial<Record<TrackName, string>>;

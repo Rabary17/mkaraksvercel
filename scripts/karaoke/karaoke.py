@@ -75,11 +75,22 @@ def lire_audio(chemin: Path, sr: int, canaux: int) -> np.ndarray:
 def ecrire_mp3(chemin: Path, audio: np.ndarray, sr: int, debit: str = "192k") -> None:
     """audio : (canaux, échantillons) en float32."""
     audio = np.clip(audio, -1.0, 1.0).astype(np.float32)
-    cmd = [_ffmpeg(), "-v", "error", "-y", "-f", "f32le", "-ac", str(audio.shape[0]), "-ar", str(sr), "-i", "-",
-           "-c:a", "libmp3lame", "-b:a", debit, str(chemin)]
+    # ffmpeg rend le MP3 par son tuyau de sortie et c'est Python qui écrit le fichier : sous Windows, ffmpeg n'a pas
+    # toujours pu écrire lui-même dans le dossier temporaire de Python (« No such file or directory »).
+    cmd = [_ffmpeg(), "-v", "error", "-f", "f32le", "-ac", str(audio.shape[0]), "-ar", str(sr), "-i", "-",
+           "-c:a", "libmp3lame", "-b:a", debit, "-f", "mp3", "-"]
     r = subprocess.run(cmd, input=audio.T.tobytes(), capture_output=True)
-    if r.returncode != 0:
-        raise RuntimeError(f"Écriture impossible de {chemin.name} : {r.stderr.decode(errors='ignore').strip()}")
+    if r.returncode != 0 or not r.stdout:
+        raise RuntimeError(f"Encodage impossible de {chemin.name} : {r.stderr.decode(errors='ignore').strip()}")
+    ecrire_fichier(chemin, r.stdout)
+
+
+def ecrire_fichier(chemin: Path, donnees: bytes) -> None:
+    """Écrit un fichier en recréant son dossier s'il a disparu (dossiers temporaires vides parfois nettoyés sous Windows)."""
+    if not chemin.parent.exists():
+        print(f"   (dossier {chemin.parent} absent : recréé)", flush=True)
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.write_bytes(donnees)
 
 
 # ───────────────────── 1. séparation voix / musique ─────────────────────
@@ -132,7 +143,7 @@ def _pistes(sources: dict, instrumental: np.ndarray, presents: dict, dossier: Pa
     if not ok:
         journal(f"   pistes du lecteur ignorées : {raison}")
     else:
-        (dossier / "lecteur").mkdir(exist_ok=True)
+        (dossier / "lecteur").mkdir(parents=True, exist_ok=True)
         n = instrumental.shape[1]
         reste = instrumental.copy()
         for inst in ("drums", "bass", "guitar", "piano"):
@@ -156,7 +167,7 @@ def _pistes(sources: dict, instrumental: np.ndarray, presents: dict, dossier: Pa
 
     archive: dict[str, Path] = {}
     if archiver:
-        (dossier / "pistes").mkdir(exist_ok=True)
+        (dossier / "pistes").mkdir(parents=True, exist_ok=True)
         niveau_fort = max(float(np.max(np.abs(v))) for v in sources.values())
         for nom, y in sources.items():
             if float(np.max(np.abs(y))) < niveau_fort * 10 ** (-50 / 20):  # source vide : rien à garder
@@ -371,8 +382,10 @@ def _gabarits() -> np.ndarray:
     return g / np.linalg.norm(g, axis=1, keepdims=True)
 
 
-def accords(instrumental: np.ndarray, sr: int) -> tuple[list[dict], str, int]:
-    """Renvoie (segments d'accords, tonalité « D Major », tempo en BPM)."""
+def accords(instrumental: np.ndarray, sr: int, grille: np.ndarray | None = None) -> tuple[list[dict], str, int]:
+    """Renvoie (segments d'accords, tonalité « D Major », tempo en BPM).
+    grille : temps forts déjà trouvés sur le morceau entier (trames), à réutiliser pour une piste seule dont la
+    pulsation ne ressort pas ; la grille calculée ici est gardée dans `accords.grille`."""
     import librosa
 
     y = librosa.resample(instrumental.mean(0), orig_sr=sr, target_sr=22050)
@@ -385,6 +398,9 @@ def accords(instrumental: np.ndarray, sr: int) -> tuple[list[dict], str, int]:
     tempo, temps_forts = librosa.beat.beat_track(onset_envelope=enveloppe, sr=sr, hop_length=saut)
     tempo = float(np.atleast_1d(tempo)[0])
     n = chroma.shape[1]
+    if grille is not None and len(grille) >= 16:
+        temps_forts = grille[grille < n]
+    accords.grille = temps_forts
     if len(temps_forts) < 16:  # pas de pulsation nette : pas fixe d'une demi-seconde
         temps_forts = np.arange(0, n, int(0.5 * sr / saut))
     bornes = np.unique(np.concatenate([[0], temps_forts, [n]])).astype(int)
@@ -502,6 +518,7 @@ def mp3_vers_karaoke(
 
     journal("[4/6] Accords, tonalité, tempo…")
     segs, tonalite, bpm = accords(instrumental, SR_SEP)
+    grille_morceau = getattr(accords, "grille", None)
     source_accords = "détection automatique"
     if accords_fournis:
         segs, source_accords = accords_fournis, "fournis"
@@ -525,8 +542,8 @@ def mp3_vers_karaoke(
     ecrire_mp3(dossier / "instrument.mp3", mp3_instru, SR_SEP)
     ecrire_mp3(dossier / "vocal.mp3", mp3_voix, SR_SEP)
 
-    (dossier / "lyrics.json").write_text(json.dumps(format_lyrics(synchro)), encoding="utf-8")  # JSON compact, comme les fichiers du stockage
-    (dossier / "chord.json").write_text(json.dumps(segs, ensure_ascii=False), encoding="utf-8")
+    ecrire_fichier(dossier / "lyrics.json", json.dumps(format_lyrics(synchro)).encode("utf-8"))  # JSON compact, comme les fichiers du stockage
+    ecrire_fichier(dossier / "chord.json", json.dumps(segs, ensure_ascii=False).encode("utf-8"))
     fichiers_tons: dict[int, Path] = {}
     etat_tons = "désactivés"
     if tons:
@@ -562,6 +579,16 @@ def mp3_vers_karaoke(
                 journal(f"   guitare et piano non séparés ({e}) : ils restent dans « autres »")
             transcription = nt.transcrire(sources, mix, journal)
             instruments = transcription.pop("_rapport")
+            # Accords de chaque piste présente (guitare, clavier, basse, autres), sur la pulsation du morceau entier.
+            for inst, donnees in transcription["instruments"].items():
+                if inst in ("voice", "drums") or nt.SOURCE[inst] not in sources:
+                    continue
+                try:
+                    segs_piste, _, _ = accords(sources[nt.SOURCE[inst]], SR_SEP, grille=grille_morceau)
+                    donnees["chords"] = [[s["start"], s["end"], s["chord_majmin"]] for s in segs_piste if s["chord_majmin"] != "N"]
+                    journal(f"   accords {inst} : {len(donnees['chords'])} segments")
+                except Exception as e:
+                    journal(f"   accords {inst} non calculés : {e}")
             try:
                 fichiers_lecteur, fichiers_pistes = _pistes(sources, instrumental, transcription["instruments"], dossier, clics if decompte else None, d_decompte, archiver, journal)
             except Exception as e:  # facultatif : le karaoké et ses notes restent publiables
@@ -570,7 +597,7 @@ def mp3_vers_karaoke(
             if d_decompte:
                 nt.decaler(transcription, d_decompte)
             if transcription["instruments"]:
-                (dossier / "notes.json").write_text(json.dumps(transcription, separators=(",", ":")), encoding="utf-8")
+                ecrire_fichier(dossier / "notes.json", json.dumps(transcription, separators=(",", ":")).encode("utf-8"))
         except Exception as e:  # le karaoké reste publiable sans les notes
             instruments = {"erreur": str(e)}
             journal(f"   !! notes abandonnées : {e}")

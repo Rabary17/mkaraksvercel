@@ -18,6 +18,9 @@ export interface AdminSong {
   lyricsHtml?: string;
   artist: { id: number; name: string; slug: string } | null;
   audio: string | null;
+  /** Chanson complète d'origine (voix comprise), source de la fabrication automatique. */
+  original?: string;
+  tracks?: Record<string, string>;
   lyrics: string | null;
   chord: string | null;
   key: string | null;
@@ -99,8 +102,23 @@ export default function EditSong() {
         <p className="text-sm text-muted">
           Chaque fichier est déposé dans le bucket privé, converti (audio → Opus) puis chiffré automatiquement. Rien d’autre à lancer.
         </p>
+        <div className="rounded-2xl border-2 border-dashed border-line bg-white p-4 text-sm">
+          <p className="font-extrabold">
+            <Icon name="album" size={20} /> Chanson d’origine (complète, voix comprise)
+          </p>
+          {song.original ? (
+            <p className="mt-1 break-all text-muted">
+              {song.original}
+              <br />
+              Tout le reste en est fabriqué : instrumental, paroles calées, accords, tons, notes
+              {song.tracks ? ` et ${Object.keys(song.tracks).filter((t) => t !== "clic").length} pistes (${Object.keys(song.tracks).filter((t) => t !== "clic").join(", ")})` : ""}.
+            </p>
+          ) : (
+            <p className="mt-1 text-muted">Aucune pour l’instant. Dépose-la (ou donne son lien YouTube) dans « Créer le karaoké automatiquement » ci-dessous : le reste est fabriqué tout seul.</p>
+          )}
+        </div>
         <div className="grid gap-3 md:grid-cols-3">
-          <MediaSlot songId={song.id} kind="audio" label="Audio instrumental" accept=".mp3,.m4a,.aac,.wav,.ogg,.flac,audio/*" current={song.audio} onDone={(s) => setData({ song: s as AdminSong })} onDetach={() => detach("audio")} />
+          <MediaSlot songId={song.id} kind="audio" label="Instrumental (fabriqué, sans la voix)" accept=".mp3,.m4a,.aac,.wav,.ogg,.flac,audio/*" current={song.audio} onDone={(s) => setData({ song: s as AdminSong })} onDetach={() => detach("audio")} />
           <MediaSlot songId={song.id} kind="lyrics" label="Paroles synchronisées (lyrics.json)" accept=".json,application/json" current={song.lyrics} onDone={(s) => setData({ song: s as AdminSong })} onDetach={() => detach("lyrics")} />
           <MediaSlot songId={song.id} kind="chord" label="Accords (chord.json)" accept=".json,application/json" current={song.chord} onDone={(s) => setData({ song: s as AdminSong })} onDetach={() => detach("chord")} />
         </div>

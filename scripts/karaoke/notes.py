@@ -14,7 +14,8 @@ Le procédé dépend de l'instrument, et un instrument absent de la chanson n'es
 modèle de séparation laisse le plus de résidus) ET assez de notes trouvées.
 
 Sortie (notes.json) : {"v": 1, "instruments": {"voice": {"mode": "mono", "notes": [[début s, durée s, note MIDI], …]},
-"drums": {"mode": "drums", "hits": [[instant s, "k" | "s" | "h"], …]}, …}}. Les notes sont celles du ton d'origine :
+"drums": {"mode": "drums", "hits": [[instant s, "k" | "s" | "h"], …]}, …}}. Les pistes à hauteur (guitare, clavier,
+basse, autres) portent aussi "chords": [[début s, fin s, "C:maj"], …], les accords de cette piste (karaoke.py). Les notes sont celles du ton d'origine :
 le lecteur ajoute lui-même le décalage de ton choisi.
 """
 from __future__ import annotations
@@ -176,4 +177,6 @@ def decaler(notes: dict, d: float) -> dict:
         for cle in ("notes", "hits"):
             for n in inst.get(cle, []):
                 n[0] = round(n[0] + d, 2)
+        for c in inst.get("chords", []):  # [début, fin, accord]
+            c[0], c[1] = round(c[0] + d, 2), round(c[1] + d, 2)
     return notes

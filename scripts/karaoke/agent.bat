@@ -19,7 +19,10 @@ rem Petits complements, installes seulement s ils manquent : telechargement YouT
 "%PY%" -c "import onnxruntime, pretty_midi, mir_eval, resampy" 2>nul || "%PY%" -m pip install -q onnxruntime pretty_midi mir_eval resampy scipy
 "%PY%" -c "import basic_pitch" 2>nul || "%PY%" -m pip install -q --no-deps basic-pitch==0.4.0
 where ffmpeg >nul 2>nul || echo ATTENTION : ffmpeg introuvable. Installe-le avec : winget install Gyan.FFmpeg  puis rouvre cette fenetre. Sans lui, pas de versions par ton.
+:boucle
 "%PY%" agent.py %*
+rem Code 75 : le programme a ete mis a jour sur le disque, on le relance.
+if errorlevel 75 if not errorlevel 76 goto :boucle
 pause
 exit /b
 :erreur
