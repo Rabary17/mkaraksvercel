@@ -108,7 +108,7 @@ def separer_pistes(mix: np.ndarray, modele: str = "htdemucs", device: str | None
     ref = x.mean(0)
     moy, ect = ref.mean(), ref.std() + 1e-8
     with torch.no_grad():
-        pistes = apply_model(net, ((x - moy) / ect)[None], device=device, split=True, overlap=0.25, shifts=0, progress=False)[0]
+        pistes = apply_model(net, ((x - moy) / ect)[None], device=device, split=True, overlap=0.25, shifts=0, progress=sys.stderr.isatty())[0]
     pistes = pistes * ect + moy
     return {nom: pistes[i].cpu().numpy() for i, nom in enumerate(net.sources)}
 
@@ -489,7 +489,7 @@ def mp3_vers_karaoke(
     dossier.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
 
-    journal(f"[1/4] Séparation voix / musique ({modele})…")
+    journal(f"[1/6] Séparation voix / musique ({modele})…")
     mix = lire_audio(mp3, SR_SEP, 2)
     duree = mix.shape[1] / SR_SEP
     pistes = separer_pistes(mix, modele, device)
@@ -572,6 +572,7 @@ def mp3_vers_karaoke(
         try:
             sources = dict(pistes)
             try:  # guitare et piano séparés : modèle à 6 sources (plus long). En cas d'échec : 4 sources, sans ces deux-là.
+                journal("   séparation guitare / clavier (modèle à 6 sources)…")
                 six = separer_pistes(mix, "htdemucs_6s", device)
                 sources.update({k: six[k] for k in ("guitar", "piano", "other")})
                 del six

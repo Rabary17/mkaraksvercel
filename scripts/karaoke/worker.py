@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from karaoke import mp3_vers_karaoke  # noqa: E402
+from progression import Progression  # noqa: E402
 from tonalite import cle_ton  # noqa: E402
 
 SITE = os.environ.get("SITE_URL", "https://mkaraks.com").rstrip("/")
@@ -101,13 +102,14 @@ def executer(job: str, prise_par: str = "") -> int:
             return 3
         traceback.print_exc()
         return 1
+    affichage = Progression()
     try:
 
         def etape(texte: str) -> None:
             """Avancement affiché sur la fiche. Un envoi raté ne doit jamais faire échouer un traitement de 40 minutes."""
-            print(texte, flush=True)
+            affichage.message(texte)
             try:
-                _appel(job, {"action": "step", "step": texte}, 30)
+                _appel(job, {"action": "step", "step": texte.strip()}, 30)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -179,9 +181,10 @@ def executer(job: str, prise_par: str = "") -> int:
                 "pistes": pistes_ok,
             },
         })
-        print("Karaoké publié.")
+        affichage.terminer(True, "karaoké publié")
         return 0
     except Exception as e:
+        affichage.terminer(False, str(e)[:200])
         traceback.print_exc()
         try:
             appel(job, {"action": "fail", "error": str(e)})
