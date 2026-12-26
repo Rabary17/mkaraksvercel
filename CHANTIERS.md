@@ -43,6 +43,10 @@ Point technique à trancher en phase 0 : décoder plusieurs pistes en même temp
 
 Couper un instrument pour le jouer soi-même, clavier virtuel, voix activables avec volume, voix lead seule pour s'entraîner. Première version du clavier virtuel : à partir des accords et de la mélodie (fiables), puis des notes transcrites.
 
+**Livré en 1.18.0 (26 déc. 2026)** : coupure des pistes immédiate (toutes les pistes jouent ensemble, un volume par piste), bouton « Aucun », notes tenues par défaut (1 s et plus, détail sur demande), décompte aux baguettes en six coups sur deux mesures.
+
+**À faire ensuite** : comparer sur l'ordinateur un autre relevé de notes que Basic Pitch — MuScriptor (Kyutai / Mirelo, juillet 2026, modèle ouvert multi-instruments) est le candidat ; mesurer sa durée sans carte graphique et la qualité sur Ravitoto et Kompoze avant de changer. Volume par piste. Vérifier la mémoire sur téléphone (250 Mo pour six pistes).
+
 ## C. Application TV (À FAIRE)
 
 La TV affiche, le téléphone commande (QR code ou code à 4 chiffres : recherche, file d'attente, réglage du ton sur sa voix, micro).

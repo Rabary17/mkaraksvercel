@@ -3,7 +3,7 @@ import { songParams, track } from "@/lib/client/analytics";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { PitchShifter as PitchShifterT } from "soundtouchjs";
 import { TONE_MAX, type ChordSegment, type LyricLine, type SongManifest, type SongNotes, type TrackName } from "@/lib/types";
-import { MIX_TRACKS, StemMixer, bassF0, defaultActive } from "@/lib/client/stems";
+import { MIX_TRACKS, StemMixer, StemPlayer, bassF0, defaultActive, type Engine, type StemSet } from "@/lib/client/stems";
 import { decodeAudio, decryptJson, decryptMedia } from "@/lib/client/decrypt";
 import { getEncryptedFile, LoginRequiredError, resolveManifest } from "@/lib/client/offline";
 import { setResume } from "@/lib/client/prefs";
@@ -37,8 +37,10 @@ interface PlayerState {
   tracks: TrackName[];
   active: TrackName[];
   toggleTrack: (name: TrackName) => void;
-  /** Un nouveau mélange est en préparation (pistes coupées ou ton changé). */
+  /** Les pistes séparées sont en préparation (première ouverture du mode musicien, ou ton changé). */
   mixing: boolean;
+  /** Mode musicien ouvert (vrai) ou fermé : ouvert, les pistes sont préparées d'avance pour que la première coupure soit immédiate. */
+  warmTracks: (on: boolean) => void;
   expanded: boolean;
   setExpanded: (v: boolean) => void;
   play: (item: QueueItem, opts?: { queue?: QueueItem[]; startAt?: number }) => Promise<void>;
@@ -86,15 +88,6 @@ function bestBase(manifest: SongManifest, target: number): number {
   return best;
 }
 
-interface Step {
-  /** « t:3 » = version fabriquée au ton +3 ; « s:3:bass,drums » = mélange des pistes basse + batterie, transposé de +3. */
-  id: string;
-  /** Ton déjà inclus dans ce qui sera joué : le reste est décalé en direct. */
-  baked: number;
-  stems: boolean;
-  build: (stale: () => boolean) => Promise<AudioBuffer | null>;
-}
-
 const PlayerCtx = createContext<PlayerState | null>(null);
 
 export function usePlayer() {
@@ -106,15 +99,16 @@ export function usePlayer() {
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audioCtx = useRef<AudioContext | null>(null);
   const gain = useRef<GainNode | null>(null);
-  const shifter = useRef<PitchShifterT | null>(null);
+  const shifter = useRef<Engine | null>(null);
   const loadToken = useRef(0);
   const pitchRef = useRef(0);
   // Versions pré-calculées par ton : fiche de la chanson en cours, ton déjà inclus dans le fichier qui joue
   // (0 = le fichier d'origine), numéro du dernier changement demandé et minuteur de l'anti-rebond.
   const manifestRef = useRef<SongManifest | null>(null);
   const bufTone = useRef(0);
-  const bufId = useRef("t:0"); // fichier qui joue (voir Source)
+  const bufId = useRef("t:0"); // ce qui joue : « t:3 » = version fabriquée au ton +3 ; « s:3 » = pistes séparées au ton +3
   // Pistes séparées : null = mélange d'origine (on joue alors le fichier unique et ses versions par ton).
+  const warmRef = useRef(false);
   const activeRef = useRef<TrackName[] | null>(null);
   const mixer = useRef<StemMixer | null>(null);
   const notesRef = useRef<SongNotes | null>(null);
@@ -129,7 +123,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const indexRef = useRef(-1);
   const queueRef = useRef<QueueItem[]>([]);
   // Action différée le temps d'un fondu de sortie (pause, titre suivant/précédent, rejouer).
-  const job = useRef<{ kind: "pause" | "skip" | "replay"; timer: number; delta: number; fn: (delta: number) => void } | null>(null);
+  const job = useRef<{
+    kind: "pause" | "skip" | "replay";
+    timer: number;
+    delta: number;
+    fn: (delta: number) => void;
+  } | null>(null);
   // Fondu d'entrée en attente du premier son réellement produit après (re)connexion.
   const fadeInPending = useRef(false);
   const fadeInFallback = useRef<number | null>(null);
@@ -372,7 +371,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         setEnded(token); // l'effet plus bas enchaîne sur le titre suivant
       });
       s.pitchSemitones = pitchRef.current - baked;
-      bufferSec.current = BUFFER / ctx.sampleRate;
       s.on("play", (d) => {
         if (shifter.current !== s) return;
         anchor.current = { pos: d.timePlayed, at: performance.now() };
@@ -382,6 +380,39 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     },
     [releaseFadeIn, setStatus],
   );
+
+  /** Moteur de lecture des pistes séparées (déjà au bon ton), avec les pistes voulues à cet instant. */
+  const makeStemPlayer = useCallback(
+    (set: StemSet, token: number): StemPlayer => {
+      const all = manifestRef.current?.tracks;
+      const s: StemPlayer = new StemPlayer(audioCtx.current!, set, activeRef.current ?? (all ? defaultActive(all) : []), () => {
+        if (shifter.current !== s) return;
+        running.current = false;
+        frozen.current = s.duration;
+        setStatus("paused");
+        setEnded(token);
+      });
+      s.on("play", (d) => {
+        if (shifter.current !== s) return;
+        anchor.current = { pos: d.timePlayed, at: performance.now() };
+        releaseFadeIn();
+      });
+      return s;
+    },
+    [releaseFadeIn, setStatus],
+  );
+
+  /** Prépare d'avance les pistes séparées au ton en cours (mode musicien ouvert), sans rien changer à ce qui joue. */
+  const warmNow = useCallback(() => {
+    const m = mixer.current;
+    if (!warmRef.current || !m || m.light) return;
+    const tone = pitchRef.current;
+    const token = loadToken.current;
+    setMixing(true);
+    m.prepare(tone, bassF0(notesRef.current), () => token !== loadToken.current || pitchRef.current !== tone)
+      .catch(() => null)
+      .finally(() => setMixing(mixer.current?.busy ?? false));
+  }, []);
 
   /**
    * Met à la place du fichier qui joue la version fabriquée pour le ton demandé (ou l'original au ton 0),
@@ -394,39 +425,51 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const target = pitchRef.current;
     if (!manifest || !ctx || !shifter.current) return;
     const activeTarget = activeRef.current;
-    // Prochaine étape vers ce qui est voulu. Avec des pistes coupées, deux temps quand le ton est changé : d'abord le
-    // bon mélange au ton d'origine (rapide, décalé en direct), puis le mélange transposé (batterie laissée fixe).
-    let src: Step;
-    if (activeTarget && mixer.current) {
-      const m = mixer.current;
-      const key = activeTarget.join(",");
-      const quick = `s:0:${key}`;
-      const final = `s:${target}:${key}`;
-      if (bufId.current === final) return;
-      const p = target !== 0 && bufId.current !== quick ? 0 : target;
-      src = { id: p === 0 ? quick : final, baked: p, stems: true, build: (stale) => m.mix(activeTarget, p, bassF0(notesRef.current), stale) };
-    } else {
-      const base = bestBase(manifest, target);
-      const file = base === 0 ? manifest.files.audio : manifest.tones?.[String(base)];
-      if (`t:${base}` === bufId.current || !file) return; // le meilleur fichier joue déjà (le reste est décalé en direct)
-      src = { id: `t:${base}`, baked: base, stems: false, build: async () => decodeAudio(ctx, await decryptMedia(await getEncryptedFile(file.src), file.key)) };
-    }
-    const base = src.baked;
+    const stemsMode = !!(activeTarget && mixer.current);
     const token = loadToken.current;
     const seq = ++swapSeq.current;
-    const stale = () => token !== loadToken.current || seq !== swapSeq.current || pitchRef.current !== target || activeRef.current !== activeTarget;
+    const stale = () => token !== loadToken.current || seq !== swapSeq.current || pitchRef.current !== target || !!activeRef.current !== stemsMode;
+    let id: string;
+    let base: number;
+    let build: () => Promise<Engine | null>;
+    if (stemsMode) {
+      // Pistes séparées : un seul moteur pour toutes les combinaisons de pistes (le volume de chacune se règle en direct).
+      id = `s:${target}`;
+      base = target;
+      if (bufId.current === id) {
+        shifter.current.setActive?.(activeTarget!);
+        return;
+      }
+      const m = mixer.current!;
+      build = async () => {
+        setMixing(true);
+        try {
+          const set = await m.prepare(target, bassF0(notesRef.current), () => token !== loadToken.current || pitchRef.current !== target);
+          return set && !stale() ? makeStemPlayer(set, token) : null;
+        } finally {
+          setMixing(mixer.current?.busy ?? false);
+        }
+      };
+    } else {
+      base = bestBase(manifest, target);
+      const file = base === 0 ? manifest.files.audio : manifest.tones?.[String(base)];
+      id = `t:${base}`;
+      if (id === bufId.current || !file) return; // le meilleur fichier joue déjà (le reste est décalé en direct)
+      const b = base;
+      build = async () => {
+        const decoded = await decodeAudio(ctx, await decryptMedia(await getEncryptedFile(file.src), file.key));
+        return stale() ? null : makeShifter(decoded, token, b);
+      };
+    }
 
-    let next: PitchShifterT;
+    let next: Engine;
     try {
-      if (src.stems) setMixing(true);
-      const decoded = await src.build(stale);
-      if (!decoded || stale()) return;
-      next = await makeShifter(decoded, token, base);
+      const made = await build();
+      if (!made || stale()) return;
+      next = made;
     } catch (e) {
       console.warn("[lecteur] nouvelle version indisponible, lecture en cours conservée", e);
       return;
-    } finally {
-      if (src.stems && seq === swapSeq.current) setMixing(false);
     }
 
     let tries = 0;
@@ -451,9 +494,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         old.off();
         old.disconnect();
         next.percentagePlayed = Math.min(1, pos / next.duration);
+        next.setActive?.(activeRef.current ?? defaultActive(manifest.tracks ?? {}));
         shifter.current = next;
         bufTone.current = base;
-        bufId.current = src.id;
+        bufId.current = id;
+        bufferSec.current = (next.bufferFrames ?? BUFFER) / ctx.sampleRate;
         window.setTimeout(() => void swapRef.current(), 0); // étape suivante, s'il en reste une
         setDuration(next.duration);
         resetClock(pos);
@@ -471,7 +516,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       } else replace();
     };
     attempt();
-  }, [makeShifter, getTime, resetClock, armFadeIn, ramp]);
+  }, [makeShifter, makeStemPlayer, getTime, resetClock, armFadeIn, ramp]);
 
   useEffect(() => {
     swapRef.current = swapToTone;
@@ -483,8 +528,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     swapTimer.current = window.setTimeout(() => {
       swapTimer.current = null;
       void swapToTone();
+      warmNow(); // mode musicien ouvert : les pistes suivent le ton, prêtes pour la prochaine coupure
     }, 350);
-  }, [swapToTone]);
+  }, [swapToTone, warmNow]);
 
   const load = useCallback(
     async (item: QueueItem, startAt = 0) => {
@@ -564,6 +610,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
         const s = await makeShifter(decoded, token, baked);
         if (token !== loadToken.current) return;
+        bufferSec.current = BUFFER / audioCtx.current.sampleRate;
         bufTone.current = baked;
         bufId.current = `t:${baked}`;
         shifter.current = s;
@@ -591,7 +638,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         armFadeIn(); // chaque titre démarre en fondu
         s.connect(gain.current);
         setStatus("playing");
-        if (`t:${bestBase(manifest, pitchRef.current)}` !== bufId.current) scheduleToneSwap(); // le ton a changé pendant le chargement
+        if (`t:${bestBase(manifest, pitchRef.current)}` !== bufId.current)
+          scheduleToneSwap(); // le ton a changé pendant le chargement
+        else warmNow();
       } catch (e) {
         if (token !== loadToken.current) return;
         if (e instanceof LoginRequiredError) setStatus("login");
@@ -602,7 +651,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [stopCurrent, resetClock, cancelJob, armFadeIn, makeShifter, scheduleToneSwap, setStatus],
+    [stopCurrent, resetClock, cancelJob, armFadeIn, makeShifter, scheduleToneSwap, warmNow, setStatus],
   );
 
   // Enchaînement automatique à la fin d'un titre.
@@ -627,7 +676,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }
       setQueue(q);
       setIndex(i);
-      track("song_play", { ...songParams(q[i]), queue_size: q.length, page: location.pathname });
+      track("song_play", {
+        ...songParams(q[i]),
+        queue_size: q.length,
+        page: location.pathname,
+      });
       await load(q[i], opts?.startAt);
     },
     [load, cancelJob, ramp, setQueue, setIndex],
@@ -788,9 +841,20 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // Revenu au mélange d'origine : on rejoue le fichier unique (et ses versions par ton, de meilleure qualité).
       activeRef.current = next.join(",") === base.join(",") ? null : next;
       setActive(next);
-      scheduleToneSwap(); // même mécanique que le changement de ton : nouveau son à la même position
+      // Les pistes séparées jouent déjà : le volume de la piste change tout de suite, rien à refabriquer.
+      shifter.current?.setActive?.(next);
+      // Sinon (ou retour au mélange d'origine) : on change de moteur à la même position, sans attendre.
+      void swapToTone();
     },
-    [scheduleToneSwap],
+    [swapToTone],
+  );
+
+  const warmTracks = useCallback(
+    (on: boolean) => {
+      warmRef.current = on;
+      if (on) warmNow();
+    },
+    [warmNow],
   );
 
   return (
@@ -812,6 +876,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         active,
         toggleTrack,
         mixing,
+        warmTracks,
         expanded,
         setExpanded,
         play,

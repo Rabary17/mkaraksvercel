@@ -6,6 +6,15 @@ L'application affiche sa version dans **Réglages** (et en bas du menu du back-o
 Numérotation : `X` refonte majeure · `Y` nouvelle fonctionnalité · `Z` correctif.
 Publier : `npm run release:patch` (ou `release:minor`, `release:major`) — voir MISE-EN-PROD.md, « Versions et mises à jour ».
 
+## 1.18.0 — 26 décembre 2026
+
+- **Couper ou remettre un instrument est maintenant immédiat.** Avant, chaque changement refabriquait tout le mélange (10 à 30 secondes de « préparation du son… » sur les deux premiers titres traités). Désormais toutes les pistes jouent en même temps, chacune avec son volume : couper une piste met son volume à zéro, sans rien refabriquer (changement entendu en un à deux dixièmes de seconde, mesuré sur des sons d'essai). Les pistes sont préparées une fois, à l'ouverture du mode musicien puis à chaque changement de ton (indication « préparation des pistes… ») ; sur un appareil à petite mémoire (moins de 4 Go annoncés), seulement à la première coupure. Quand toutes les pistes d'origine sont remises, le lecteur revient au fichier unique et à ses versions fabriquées par ton, de meilleure qualité.
+- Mode musicien : bouton **« Aucun »** dans la liste des instruments. Plus de notes à l'écran, les paroles reviennent, et la rangée « Son » reste pour couper ou remettre les pistes.
+- Mode musicien : **notes tenues par défaut**. Les notes très brèves (croches, ornements) étaient mal relevées et brouillaient l'écran : les répétitions rapprochées d'une même note sont réunies en une seule note tenue, et seules celles d'au moins une seconde sont affichées. Un bouton « Afficher toutes les notes » rend le détail. La batterie n'est pas concernée. Ce tri est fait à l'affichage : il vaut aussi pour les titres déjà traités.
+- **Décompte** : c'est maintenant le décompte habituel sur deux mesures, six coups (deux coups lents, un temps sur deux, puis quatre coups, un par temps), avec un son de deux baguettes frappées l'une contre l'autre à la place du clic. Il n'est jamais transposé (ajouté après la fabrication de chaque ton ; piste « clic » jamais décalée). La durée ajoutée devant la musique passe de quatre à huit temps. **Les titres déjà traités gardent l'ancien décompte tant qu'ils ne sont pas refaits.**
+- Mémoire : les pistes prêtes sont gardées en 16 bits (environ 40 Mo par piste de 4 minutes, 250 Mo pour six pistes), un seul ton à la fois.
+- Non vérifié : le son des baguettes et l'effet du tri des notes n'ont pas été écoutés ni vus sur une vraie chanson ; la lecture des pistes n'a pas été essayée sur téléphone.
+
 ## 1.17.0 — 25 décembre 2026
 
 - Correctif : **le premier traitement réel sur l'ordinateur (Ravitoto, Bolo) a échoué** à l'écriture de l'instrumental, après la séparation, le calage des paroles et les accords : ffmpeg ne trouvait plus le dossier temporaire de sortie (« No such file or directory », sous Windows). Désormais ffmpeg ne lit ni n'écrit plus aucun fichier temporaire : MP3, Opus et transposition passent par ses tuyaux d'entrée et de sortie, et c'est Python qui écrit les fichiers, en recréant le dossier s'il a disparu (avec un message). La cause exacte de la disparition du dossier n'est pas établie.

@@ -476,7 +476,7 @@ def mp3_vers_karaoke(
     sortie   : dossier de résultat (par défaut : celui du MP3).
     accords_fournis : accords saisis à la main (liste de {start, end, chord_majmin}) ; ils remplacent
                la détection automatique. La tonalité et le tempo restent calculés.
-    decompte : ajoute au début de l'instrumental un décompte de batteur (4 claquements sur la pulsation) ; paroles et
+    decompte : ajoute au début de l'instrumental un décompte de batteur (6 coups de baguettes sur deux mesures, calés sur la pulsation) ; paroles et
                accords sont reculés d'autant (decompte.py).
     notes    : enregistre les notes de chaque instrument présent (notes.py), pour le mode musicien du lecteur.
                Fabrique aussi les pistes du lecteur : un fichier par instrument, que l'appli mélange (voir _pistes).

@@ -1,6 +1,12 @@
 """
-Décompte de batteur : quatre claquements de baguettes (« 1, 2, 3, 4 ») juste AVANT le début de la musique,
-exactement sur la pulsation de la chanson, pour que le chanteur sache quand partir.
+Décompte de batteur, aux baguettes, juste AVANT le début de la musique et exactement sur la pulsation de la chanson,
+pour que le chanteur sache quand partir. C'est le décompte habituel sur deux mesures à quatre temps, six coups :
+
+    mesure 1 :  coup . coup .        (un temps sur deux : « un … deux … »)
+    mesure 2 :  coup coup coup coup  (chaque temps : « un, deux, trois, quatre »)   puis la musique démarre
+
+Le son est celui de deux baguettes frappées l'une contre l'autre (fabriqué ici, voir `_claquement`). Il n'est jamais
+transposé : il est ajouté APRÈS la fabrication de chaque ton, et la piste « clic » du lecteur n'est jamais décalée.
 
 Calage : sur les 20 premières secondes de musique, on cherche le tempo (±5 % autour de celui déjà détecté) et la
 phase qui font tomber le plus d'attaques sur la grille ; on prolonge cette grille vers l'arrière. Le dernier
@@ -11,7 +17,7 @@ doit aussi avoir son décompte avant la voix). Si le fichier commence par un sil
 ce silence ; on n'ajoute devant que la durée qui manque. Tout le reste (paroles, accords, notes) est reculé de cette
 durée ajoutée (`decaler_paroles`, `decaler_accords`).
 
-Si la pulsation n'est pas nette (tempo libre, intro sans rythme), le rapport le dit et les claquements, au tempo
+Si la pulsation n'est pas nette (tempo libre, intro sans rythme), le rapport le dit et les coups, au tempo
 détecté, s'arrêtent un temps avant le premier son.
 """
 from __future__ import annotations
@@ -19,7 +25,8 @@ from __future__ import annotations
 import numpy as np
 
 SR = 44100
-NB_CLICS = 4
+# Coups du décompte, en temps AVANT le premier temps de la musique : mesure 1 (temps 1 et 3), mesure 2 (temps 1 à 4).
+MOTIF = (8, 6, 4, 3, 2, 1)
 SEUIL_NETTETE = 2.5  # mesuré : ≈ 1,5 pour du bruit sans rythme, 7 et plus pour une batterie marquée
 
 
@@ -75,20 +82,27 @@ def pulsation(instrumental: np.ndarray, sr: int, bpm: float) -> dict:
 
 
 def _claquement(accent: bool, sr: int = SR) -> np.ndarray:
-    """Petit claquement de baguettes (bois) : onde courte et bruit bref, plus aigu sur le « 1 »."""
-    n = int(0.09 * sr)
+    """Deux baguettes de batterie frappées l'une contre l'autre : un « clac » sec de bois, très bref.
+    Une baguette vibre comme une barre : ses partiels ne sont pas harmoniques (≈ 1 ; 2,76 ; 5,4 fois la note de base)
+    et s'éteignent en quelques centièmes de seconde, les aigus d'abord. Les deux baguettes n'ont jamais tout à fait la
+    même note : c'est ce léger écart qui donne l'épaisseur du son. S'y ajoute le choc lui-même, un souffle de 3 ms.
+    accent : premier coup de chaque mesure, un peu plus fort (même son : une baguette ne change pas de note)."""
+    n = int(0.085 * sr)
     t = np.arange(n) / sr
-    f = 1900.0 if accent else 1350.0
+    c = np.zeros(n)
+    for base, poids in ((1750.0, 1.0), (1880.0, 0.7)):  # les deux baguettes
+        for rapport, ampli, extinction in ((1.0, 1.0, 0.018), (2.76, 0.55, 0.010), (5.40, 0.25, 0.006)):
+            c += poids * ampli * np.sin(2 * np.pi * base * rapport * t) * np.exp(-t / extinction)
     rng = np.random.default_rng(7)
-    bois = np.sin(2 * np.pi * f * t) * np.exp(-t * 60) + 0.5 * np.sin(2 * np.pi * f * 2.3 * t) * np.exp(-t * 90)
-    souffle = rng.standard_normal(n) * np.exp(-t * 220) * 0.6
-    c = bois + souffle
-    return (c / np.max(np.abs(c)) * (1.0 if accent else 0.8)).astype(np.float32)
+    choc = np.diff(rng.standard_normal(n + 1)) * np.exp(-t / 0.003)  # souffle aigu du choc (bruit dérivé = surtout de l'aigu)
+    c += 0.5 * choc / (np.max(np.abs(choc)) + 1e-9)
+    c[: int(0.0005 * sr)] *= np.linspace(0, 1, int(0.0005 * sr))  # pas de saut au tout premier échantillon
+    return (c / np.max(np.abs(c)) * (1.0 if accent else 0.85)).astype(np.float32)
 
 
-def fabriquer(instrumental: np.ndarray, mix: np.ndarray, sr: int, bpm: float, nb: int = NB_CLICS) -> tuple[np.ndarray, float, dict]:
-    """Renvoie (piste des claquements (2, m), durée D à ajouter devant la musique en secondes, rapport).
-    La piste des claquements commence D secondes avant le début du fichier d'origine : voir `appliquer`."""
+def fabriquer(instrumental: np.ndarray, mix: np.ndarray, sr: int, bpm: float, motif: tuple = MOTIF) -> tuple[np.ndarray, float, dict]:
+    """Renvoie (piste des coups (2, m), durée D à ajouter devant la musique en secondes, rapport).
+    La piste des coups commence D secondes avant le début du fichier d'origine : voir `appliquer`."""
     p = pulsation(instrumental, sr, bpm)
     T, phi = p["periode_s"], p["phase_s"]
     sur = p["nettete"] >= SEUIL_NETTETE
@@ -99,27 +113,27 @@ def fabriquer(instrumental: np.ndarray, mix: np.ndarray, sr: int, bpm: float, nb
         if premier - t0 > 0.6 * T:  # la musique démarre nettement avant ce temps (levée) : on vise le temps d'avant
             premier -= T
     else:
-        premier = t0  # pas de grille fiable : le dernier claquement précède le premier son d'un temps
+        premier = t0  # pas de grille fiable : le dernier coup précède le premier son d'un temps
     premier = float(premier)
-    premier_clic = premier - nb * T
+    premier_clic = premier - max(motif) * T
     duree = max(0.0, 0.05 - premier_clic)  # ce qui manque devant le fichier (0 si le silence du début suffit)
     ajout = int(round(duree * sr))
     duree = ajout / sr
     rms = float(np.sqrt(np.mean(instrumental ** 2))) or 0.05
     niveau = float(np.clip(3.0 * rms, 0.15, 0.7))
-    fin = int(round((duree + premier - T) * sr)) + int(0.1 * sr)
+    fin = int(round((duree + premier - min(motif) * T) * sr)) + int(0.1 * sr)
     piste = np.zeros((2, max(fin, 1)), dtype=np.float32)
     instants = []
-    for k in range(nb):
-        instant = duree + premier - (nb - k) * T
+    for temps in sorted(motif, reverse=True):
+        instant = duree + premier - temps * T
         i = max(0, int(round(instant * sr)))
-        c = _claquement(k == 0) * niveau
+        c = _claquement(temps % 4 == 0) * niveau  # 8 et 4 temps avant : premier temps de chaque mesure
         c = c[: piste.shape[1] - i]
         piste[:, i:i + c.size] += c
         instants.append(round(instant, 3))
     rapport = {"duree_s": round(duree, 3), "periode_s": round(T, 4), "bpm_mesure": round(60.0 / T, 1),
                "nettete": round(p["nettete"], 2), "pulsation_sure": bool(sur), "debut_musique_s": round(duree + t0, 2),
-               "premier_temps_s": round(duree + premier, 2), "claquements_s": instants}
+               "premier_temps_s": round(duree + premier, 2), "claquements_s": instants, "motif": "2 + 4"}
     return piste, duree, rapport
 
 

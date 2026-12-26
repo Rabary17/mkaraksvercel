@@ -242,7 +242,9 @@ function FullPlayer() {
           )}
           {p.status === "error" && <p className="absolute inset-x-0 top-1/3 z-10 px-6 text-center text-lg text-pink-soft">{p.error}</p>}
           {musician ? (
-            <MusicianView notes={p.notes} chords={p.chords} pitch={p.pitch} getTime={p.getTime} loading={p.status === "loading"} tracks={p.tracks} active={p.active} onToggle={p.toggleTrack} mixing={p.mixing} />
+            <MusicianView notes={p.notes} chords={p.chords} pitch={p.pitch} getTime={p.getTime} loading={p.status === "loading"} tracks={p.tracks} active={p.active} onToggle={p.toggleTrack} mixing={p.mixing} onWarm={p.warmTracks}>
+              <LyricsView lyrics={p.lyrics} chords={p.chords} showChords={showChords} pitch={p.pitch} getTime={p.getTime} syncRef={syncRef} />
+            </MusicianView>
           ) : (
             <LyricsView lyrics={p.lyrics} chords={p.chords} showChords={showChords} pitch={p.pitch} getTime={p.getTime} syncRef={syncRef} />
           )}

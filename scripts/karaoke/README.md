@@ -52,9 +52,11 @@ Avec une carte NVIDIA, réinstaller torch en version CUDA dans `.venv` accélèr
 
 ## Décompte de batteur
 
-Quatre claquements (« 1, 2, 3, 4 ») sont ajoutés devant l'instrumental, calés sur la pulsation mesurée de la chanson
-(`decompte.py`), juste avant le premier son du morceau (dans le silence du début s'il y en a un). Paroles, accords et
-notes sont reculés de la durée ajoutée devant (0 à 3 s). `--sans-decompte` (ou
+Le décompte habituel aux baguettes est ajouté devant l'instrumental, sur deux mesures à quatre temps : deux coups
+lents (un temps sur deux) puis quatre coups (un par temps), et la musique démarre. Il est calé sur la pulsation mesurée
+de la chanson (`decompte.py`), juste avant le premier son du morceau (dans le silence du début s'il y en a un). Le son
+est celui de deux baguettes frappées l'une contre l'autre ; il n'est jamais transposé. Paroles, accords et notes sont
+reculés de la durée ajoutée devant (jusqu'à huit temps, soit 4 s à 120 à la noire). `--sans-decompte` (ou
 `KARAOKE_DECOMPTE=0` pour le programme de GitHub) ne l'ajoute pas. La ligne `decompte` de `karaoke.json` donne la durée,
 la période, et la « netteté » de la pulsation ; sous 2,5 la pulsation est jugée incertaine et le dernier claquement
 précède simplement le premier son d'un temps (à écouter).

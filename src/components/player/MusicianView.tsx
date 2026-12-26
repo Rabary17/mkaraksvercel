@@ -8,7 +8,14 @@ const NAMES = ["Do", "Do#", "Ré", "Mi♭", "Mi", "Fa", "Fa#", "Sol", "La♭", "
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
 const noteName = (midi: number) => NAMES[((midi % 12) + 12) % 12];
 
-const TRACK_LABELS: Record<string, string> = { drums: "Batterie", bass: "Basse", guitar: "Guitare", piano: "Clavier", other: "Autres", voice: "Voix" };
+const TRACK_LABELS: Record<string, string> = {
+  drums: "Batterie",
+  bass: "Basse",
+  guitar: "Guitare",
+  piano: "Clavier",
+  other: "Autres",
+  voice: "Voix",
+};
 
 /** Accord formé par les notes qui sonnent (classes de hauteur) : majeur ou mineur, sinon rien. */
 function chordOf(midis: number[]): string | null {
@@ -20,6 +27,39 @@ function chordOf(midis: number[]): string | null {
     if (has(7) && has(3)) return `${NAMES[root]} m`;
   }
   return null;
+}
+
+/** Notes tenues : durée minimale affichée (s), et silence au plus (s) entre deux mêmes notes pour n'en faire qu'une. */
+const LONG = 1;
+const GAP = 0.35;
+
+/**
+ * Vue simplifiée : les notes très brèves (croches, ornements) sont mal relevées et brouillent l'écran. On réunit les
+ * répétitions rapprochées d'une même note en une seule note tenue, puis on ne garde que celles d'au moins `LONG` s.
+ */
+function longNotes(list: Note[]): Note[] {
+  const by = new Map<number, Note[]>();
+  for (const n of list) {
+    const g = by.get(n[2]);
+    if (g) g.push(n);
+    else by.set(n[2], [n]);
+  }
+  const out: Note[] = [];
+  for (const [midi, ns] of by) {
+    ns.sort((a, b) => a[0] - b[0]);
+    let start = ns[0][0];
+    let end = start + ns[0][1];
+    for (const n of ns.slice(1)) {
+      if (n[0] - end <= GAP) end = Math.max(end, n[0] + n[1]);
+      else {
+        if (end - start >= LONG) out.push([start, end - start, midi]);
+        start = n[0];
+        end = n[0] + n[1];
+      }
+    }
+    if (end - start >= LONG) out.push([start, end - start, midi]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 const WINDOW = 6; // secondes visibles
@@ -37,11 +77,15 @@ interface Props {
   pitch: number;
   getTime: () => number;
   loading: boolean;
-  /** Pistes séparées du titre, celles qui jouent, la commande pour en couper / remettre une, et « mélange en préparation ». */
+  /** Pistes séparées du titre, celles qui jouent, la commande pour en couper / remettre une, et « pistes en préparation ». */
   tracks: TrackName[];
   active: TrackName[];
   onToggle: (name: TrackName) => void;
   mixing: boolean;
+  /** Prévenu à l'ouverture (vrai) et à la fermeture (faux) : le lecteur prépare alors les pistes d'avance. */
+  onWarm: (on: boolean) => void;
+  /** Affiché à la place des notes quand « Aucun » est choisi (les paroles). */
+  children?: React.ReactNode;
 }
 
 /**
@@ -49,11 +93,20 @@ interface Props {
  * Instruments à hauteur : rouleau de notes (nom de la note dans chaque barre) + clavier où s'allument les notes jouées.
  * Batterie : trois lignes (charleston, caisse claire, grosse caisse).
  */
-export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, active: activeTracks, onToggle, mixing }: Props) {
+export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, active: activeTracks, onToggle, mixing, onWarm, children }: Props) {
   const available = useMemo(() => INSTRUMENTS.filter((i) => notes?.instruments[i]), [notes]);
-  const [chosen, setChosen] = useState<Instrument | null>(null);
-  const inst = chosen && available.includes(chosen) ? chosen : (available[0] ?? null);
+  const [chosen, setChosen] = useState<Instrument | "none" | null>(null);
+  const [allNotes, setAllNotes] = useState(false);
+  const none = chosen === "none";
+  const inst = none ? null : chosen && available.includes(chosen) ? chosen : (available[0] ?? null);
   const data = inst ? notes!.instruments[inst]! : null;
+  const shown = useMemo(() => (allNotes ? (data?.notes ?? []) : longNotes(data?.notes ?? [])), [data, allNotes]);
+  const hasTracks = tracks.length > 0;
+  useEffect(() => {
+    if (!hasTracks) return;
+    onWarm(true);
+    return () => onWarm(false);
+  }, [hasTracks, onWarm]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const nowRef = useRef<HTMLParagraphElement>(null);
 
@@ -61,7 +114,7 @@ export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, a
     const cv = canvas.current;
     if (!cv || !data) return;
     const ctx = cv.getContext("2d")!;
-    const list: Note[] = data.notes ?? [];
+    const list: Note[] = shown;
     const hits: DrumHit[] = data.hits ?? [];
     // Étendue des hauteurs (ton d'origine) : calculée une fois, avec une marge, au moins deux octaves.
     let lo = 127;
@@ -210,7 +263,28 @@ export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, a
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [data, pitch, getTime, chords, inst]);
+  }, [data, shown, pitch, getTime, chords, inst]);
+
+  const soundRow = hasTracks && (
+    <div className="flex flex-wrap items-center justify-center gap-2 text-sm" role="group" aria-label="Pistes qui jouent">
+      <span className="text-white/60">Son :</span>
+      {tracks.map((t) => {
+        const on = activeTracks.includes(t);
+        return (
+          <button
+            key={t}
+            onClick={() => onToggle(t)}
+            aria-pressed={on}
+            title={on ? `Couper : ${TRACK_LABELS[t]}` : `Remettre : ${TRACK_LABELS[t]}`}
+            className={`chip ${on ? "bg-teal text-ink" : "bg-white/10 text-white/50 line-through"}`}
+          >
+            <InstrumentIcon name={t as Instrument} size={18} /> {TRACK_LABELS[t]}
+          </button>
+        );
+      })}
+      {mixing && <span className="text-yellow">préparation des pistes…</span>}
+    </div>
+  );
 
   if (!notes || available.length === 0) {
     return (
@@ -236,37 +310,43 @@ export function MusicianView({ notes, chords, pitch, getTime, loading, tracks, a
             <InstrumentIcon name={i} size={20} /> {INSTRUMENT_LABELS[i]}
           </button>
         ))}
+        <button
+          role="tab"
+          aria-selected={none}
+          onClick={() => setChosen("none")}
+          className={`chip ${none ? "bg-pink text-white" : "bg-white/10"}`}
+          title="N’afficher aucun instrument (les paroles reviennent)"
+        >
+          Aucun
+        </button>
       </div>
-      {tracks.length > 0 && (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-sm" role="group" aria-label="Pistes qui jouent">
-          <span className="text-white/60">Son :</span>
-          {tracks.map((t) => {
-            const on = activeTracks.includes(t);
-            return (
+      {soundRow}
+      {none ? (
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      ) : (
+        <>
+          <p ref={nowRef} className="h-7 text-center font-display text-xl font-extrabold text-yellow tabular-nums" aria-live="off" />
+          <canvas ref={canvas} className="min-h-0 w-full flex-1 rounded-2xl bg-black/25" />
+          <p className="text-center text-xs text-white/50">
+            {data && data.mode !== "drums" && (
               <button
-                key={t}
-                onClick={() => onToggle(t)}
-                aria-pressed={on}
-                title={on ? `Couper : ${TRACK_LABELS[t]}` : `Remettre : ${TRACK_LABELS[t]}`}
-                className={`chip ${on ? "bg-teal text-ink" : "bg-white/10 text-white/50 line-through"}`}
+                onClick={() => setAllNotes((v) => !v)}
+                aria-pressed={allNotes}
+                className="mr-2 rounded-full bg-white/10 px-3 py-1 font-bold text-white/80 hover:bg-white/20"
               >
-                <InstrumentIcon name={t as Instrument} size={18} /> {TRACK_LABELS[t]}
+                {allNotes ? "Revenir aux notes tenues (1 s et plus)" : "Afficher toutes les notes"}
               </button>
-            );
-          })}
-          {mixing && <span className="text-yellow">préparation du son…</span>}
-        </div>
+            )}
+            {data && data.mode !== "drums" && !allNotes && shown.length === 0 ? "Aucune note tenue ici : touche le bouton pour tout voir. " : ""}
+            {data?.mode === "drums"
+              ? "La batterie ne change pas avec le ton."
+              : pitch !== 0
+                ? `Notes affichées dans le ton choisi (${pitch > 0 ? "+" : ""}${pitch}).`
+                : "Notes dans le ton d’origine : elles suivent le réglage du ton."}
+            {data?.mode === "mono" && inst !== "voice" && inst !== "bass" ? " Ligne principale seulement." : ""}
+          </p>
+        </>
       )}
-      <p ref={nowRef} className="h-7 text-center font-display text-xl font-extrabold text-yellow tabular-nums" aria-live="off" />
-      <canvas ref={canvas} className="min-h-0 w-full flex-1 rounded-2xl bg-black/25" />
-      <p className="text-center text-xs text-white/50">
-        {data?.mode === "drums"
-          ? "La batterie ne change pas avec le ton."
-          : pitch !== 0
-            ? `Notes affichées dans le ton choisi (${pitch > 0 ? "+" : ""}${pitch}).`
-            : "Notes dans le ton d’origine : elles suivent le réglage du ton."}
-        {data?.mode === "mono" && inst !== "voice" && inst !== "bass" ? " Ligne principale seulement." : ""}
-      </p>
     </div>
   );
 }
